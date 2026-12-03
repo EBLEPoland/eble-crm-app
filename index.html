@@ -157,7 +157,8 @@ async function startSB(){
   if(!prof){main.innerHTML=`<div class="load"><h2>Brak dostępu</h2><p class="mut">Konto ${esc(session.user.email)} nie ma jeszcze roli w CRM. Poproś administratora o dodanie tego adresu.</p><button class="sec" id="wyl">Wyloguj</button></div>`;$("#wyl").onclick=()=>SB.auth.signOut();return}
   ME=prof;U=prof.imie;$("#tag").textContent=prof.rola;
   $(".who").innerHTML=`<span>${esc(U)}</span><button data-out="1">Wyloguj</button>`;
-  $("#lt").textContent="Pobieram bazę z serwera…";$("#lp").style.width="35%";
+  main.innerHTML=`<div class="load"><h2>Ładuję bazę szkół…</h2><div class="t"><span id="lp" style="width:35%"></span></div><div class="mut" id="lt">Pobieram dane z serwera</div></div>`;
+  if(location.hash.includes("access_token")||location.hash.includes("error"))history.replaceState(null,"",location.pathname+"#dzis");
   const[rows,pr,wy,za,pd,wk,of,te]=await Promise.all([q(SB.rpc("szkoly_wszystkie")),q(SB.from("profile").select("*").order("imie")),
     q(SB.from("wyniki_rozmow").select("*").eq("aktywny",true).order("kolejnosc")),q(SB.from("zamowienia").select("*").order("data",{ascending:false})),
     q(SB.from("produkty").select("*").order("id")),q(SB.from("wykluczenia").select("*").limit(5000)),q(SB.from("oferty").select("*").order("id")),
@@ -170,7 +171,7 @@ async function startSB(){
   L={zm:{},hist:{},calls:te.map(t=>({u:t.kto,d:t.data,r:t.temat,id:t.szkola_id})),prod:null,users:null,wyniki:null,
      oferty:of.map(o=>({nr:o.numer,id:o.szkola_id,u:o.opiekun,net:+o.netto,akc:o.status==="Do akceptacji",d:(o.utworzono||"").slice(0,10),dbid:o.id})),zam:{},wykl:[],limit:L.limit||40};
   for(const s of S){BY[s.id]=s;s._q=norm([s.nazwa,s.miasto,s.tel,s.email,s.dyrektor,s.powiat,s.rspo].join(" "))}
-  route();SB.rpc("maile_wg_osoby").then(r=>{MAILE=r.data||{};if(V==="nadzor")render()});
+  READY=true;route();SB.rpc("maile_wg_osoby").then(r=>{MAILE=r.data||{};if(V==="nadzor")render()});
 }
 async function bulkOpiekun(list,u){const ids=list.filter(s=>s.opiekun!==u).map(s=>s.id);list.forEach(s=>s.opiekun=u);
   if(!SB){ids.forEach(i=>{L.zm[i]=Object.assign(L.zm[i]||{},{opiekun:u})});save();return ids.length}
@@ -192,7 +193,7 @@ async function load(){
   for(const s of S){Object.assign(s,L.zm[s.id]||{});BY[s.id]=s;s._q=norm([s.nazwa,s.miasto,s.tel,s.email,s.dyrektor,s.powiat,s.rspo].join(" "));}
   (L.nowe||[]).forEach(s=>{S.push(s);BY[s.id]=s;s._q=norm([s.nazwa,s.miasto,s.tel,s.email].join(" "))});
   Z.forEach((z,i)=>{z._i=i;if(L.zam[i])z.status=L.zam[i]});
-  route();
+  READY=true;route();
   getJSON("data/historia.json").then(h=>{HIST=h.h;TEM=h.tematy;if(["szkoly","dzis","nadzor"].includes(V)&&sel||V==="nadzor")render()}).catch(()=>{HIST={}});
 }
 const patch=(s,p)=>{Object.assign(s,p);
@@ -412,7 +413,8 @@ function render(){
   main.innerHTML=({dzis:vDzis,szkoly:vSzkoly,oferta:vOferta,zamowienia:vZam,katalog:vKatalog,nadzor:vNadzor,admin:vAdmin}[V]||vDzis)();
   if(keepQ&&["q","ofq","wq"].includes(keepQ)){const i=$("#"+keepQ);if(i){i.focus();const n=i.value.length;i.setSelectionRange(n,n)}}
 }
-function route(){const h=location.hash.slice(1);if(h&&!h.includes("="))V=h;render()}
+let READY=false;
+function route(){const h=location.hash.slice(1);if(h&&!h.includes("="))V=h;if(READY)render()}
 addEventListener("hashchange",route);
 
 // ====================================================== akcje
