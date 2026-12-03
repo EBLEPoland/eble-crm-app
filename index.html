@@ -140,7 +140,7 @@ const CFG=window.EBLE_CFG||null;let SB=null,ME=null,HC={},MAILE=null;
 const KS=["id","rspo","nazwa","typ","kat","woj","powiat","gmina","miasto","adres","www","tel","email","stan_email","dyrektor","organ","kpo","opiekun","status","prio","krok","termin","wartosc","zgoda","notatki","maile","mail_rafal","klient","wspolna","blokada","grupa","kolejka","kontekst","rekom","szac","ostatni_telefon"];
 const dbErr=r=>{if(r&&r.error){console.error(r.error);toast("Błąd zapisu: "+r.error.message)}return r};
 function loadScript(src){return new Promise((ok,err)=>{const e=document.createElement("script");e.src=src;e.onload=ok;e.onerror=()=>err(new Error("Nie można wczytać "+src));document.head.appendChild(e)})}
-function loginScreen(msg){$("#nav").innerHTML="";$(".who").innerHTML="";
+function loginScreen(msg){$("#nav").innerHTML="";$(".who").innerHTML="";$("#tag").textContent="logowanie";
   main.innerHTML=`<div class="load card in" style="text-align:left"><h2>Zaloguj się do EBLE CRM</h2><p class="mut">Wpisz służbowy e-mail. Wyślemy link logowania – kliknij go na tym samym urządzeniu. Bez haseł.</p>
   <form id="lf" class="line"><input type="email" id="le" required placeholder="imie.nazwisko@eble.edu.pl" autocomplete="email" aria-label="E-mail"><button class="prim">Wyślij link</button></form><p id="lm" class="mut">${esc(msg||"")}</p></div>`;
   $("#lf").onsubmit=async e=>{e.preventDefault();const em=$("#le").value.trim();$("#lm").textContent="Wysyłam…";
