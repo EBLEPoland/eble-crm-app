@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EBLE CRM</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: narzędzie pracy handlowca – szybkie, pewne, kolorowe statusy, bez ozdobników
+   IDEA: tablica dyspozytora – jeden rząd = jedna szkoła, wynik rozmowy jednym kliknięciem
+   PICTURE: działająca lista „Na dziś” + karta szkoły z dużymi przyciskami wyników
+   COLOUR and TYPE: EBLE czerwień #ED5E55, grafit #181B16, krem #FFF8EF; Inter Tight + Inter
+   LAYOUT: pasek, zakładki, lista po lewej i karta po prawej; na telefonie karta na cały ekran */
+:root{color-scheme:light dark;
+--bg:light-dark(#FFF8EF,#14160f);--panel:light-dark(#fff,#1f221b);--ink:light-dark(#181B16,#f3ede3);
+--mut:light-dark(#6b6a63,#a9a59b);--line:light-dark(#eadfce,#33362d);--soft:light-dark(#fff3e6,#262920);--red:#ED5E55;--dark:#181B16;
+--g:#1f8a4c;--y:#b97700;--b:#2f6fd1;--v:#7a4bc4}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;margin:0;line-height:1.15}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:10px;min-height:44px;padding:0 14px;font-weight:600}
+button:disabled{opacity:.4;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+input,select,textarea{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:0 12px;min-height:44px;font-size:16px}
+textarea{padding:10px 12px;min-height:80px;width:100%;resize:vertical}
+a{color:var(--b)}
+.top{background:var(--dark);color:#FFF8EF;display:flex;align-items:center;gap:12px;padding:8px max(3vw,14px);flex-wrap:wrap}
+.logo{font:700 22px "Inter Tight"}.logo b{color:var(--red)}
+.tag{font-size:12px;background:#ED5E5533;color:#ffd2cf;padding:3px 8px;border-radius:99px}
+.who{margin-left:auto;display:flex;gap:6px;align-items:center;font-size:13px}
+.who button{background:#ffffff1a;color:#FFF8EF;min-height:36px}.who button.on{background:var(--red)}
+nav{display:flex;gap:4px;padding:8px max(3vw,14px);border-bottom:1px solid var(--line);background:var(--panel);overflow-x:auto;position:sticky;top:0;z-index:5}
+nav a{flex:none;text-decoration:none;color:var(--mut);font-weight:600;padding:10px 14px;border-radius:10px}
+nav a.on{background:var(--ink);color:var(--bg)}
+.cnt{background:var(--red);color:#fff;border-radius:99px;padding:0 7px;font-size:12px;margin-left:6px}
+main{padding:16px max(3vw,14px) 60px;max-width:1360px;margin:0 auto}
+.split{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;align-items:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px}
+.hd{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:14px 16px 8px;flex-wrap:wrap}
+.hd h2{font-size:22px}.hd small,.mut{color:var(--mut)}
+.grp{padding:12px 16px 6px;font-size:13px;font-weight:600;color:var(--mut);display:flex;gap:8px;align-items:center;border-top:1px solid var(--line)}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:10px 16px;border-top:1px solid var(--line);cursor:pointer}
+.row:hover{background:var(--soft)}.row.sel{background:light-dark(#ffe9e3,#33231f);box-shadow:inset 4px 0 var(--red)}
+.row .n{font-weight:600}.row .m{color:var(--mut);font-size:13px}.row .r{text-align:right;font-size:13px}
+.chip{display:inline-block;font-size:12px;font-weight:600;padding:2px 9px;border-radius:99px;white-space:nowrap;color:#fff;vertical-align:middle}
+.empty{padding:30px 16px;color:var(--mut);text-align:center}
+.det{position:sticky;top:64px;max-height:calc(100vh - 80px);overflow:auto}
+.in{padding:16px}
+.kv{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:4px 10px;font-size:14px;margin:12px 0}
+.kv dt{color:var(--mut)}.kv dd{margin:0;overflow-wrap:anywhere}
+.tel{display:inline-flex;align-items:center;gap:8px;background:var(--g);color:#fff;font-weight:600;text-decoration:none;border-radius:10px;padding:10px 16px;font-size:17px;margin:2px 6px 2px 0}
+.ban{background:var(--red);color:#fff;border-radius:10px;padding:10px 12px;font-weight:600;margin:10px 0}
+.ctx{background:light-dark(#fff1d6,#3a2e12);border-radius:10px;padding:10px 12px;font-size:14px;margin:10px 0}
+.res{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+.res button{color:#fff;font-size:13px;line-height:1.2;padding:8px;min-height:52px}
+.line{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.line>input,.line>select{flex:1 1 160px}
+.tl{list-style:none;margin:0;padding:0;border-left:2px solid var(--line);margin-left:6px}
+.tl li{padding:3px 0 9px 16px;position:relative;font-size:14px}.tl li::before{content:"";position:absolute;left:-7px;top:8px;width:12px;height:12px;border-radius:50%;background:var(--c,var(--mut))}
+.tl time{color:var(--mut);font-size:12px;display:block}
+.bar{display:flex;gap:8px;flex-wrap:wrap;padding:0 16px 12px}.bar input[type=search]{flex:1 1 280px}
+.prim{background:var(--red);color:#fff}.sec{background:var(--line)}.ok{background:var(--g);color:#fff}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:8px 10px;border-top:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--mut);font-weight:500;font-size:13px}.num{text-align:right;white-space:nowrap}
+td input,td select{width:100%;min-height:40px;padding:0 8px}
+.scroll{overflow-x:auto}
+.tot{display:flex;justify-content:flex-end;gap:24px;padding:12px 16px;flex-wrap:wrap;align-items:baseline}
+.big{font:700 clamp(26px,4vw,38px) "Inter Tight";white-space:nowrap}
+.warn{margin:0 16px 12px;padding:10px 12px;border-radius:10px;background:light-dark(#fff1d6,#3a2e12);font-size:14px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:16px}
+.kpi{padding:14px 16px}.kpi .l{color:var(--mut);font-size:13px}.kpi .v{font:700 30px "Inter Tight";white-space:nowrap}
+.hb{display:grid;grid-template-columns:10em minmax(0,1fr) 5em;gap:10px;align-items:center;padding:5px 16px;font-size:14px}
+.hb .t{height:14px;background:var(--line);border-radius:5px;overflow:hidden;display:flex}.hb .t span{display:block;height:100%}
+.leg{display:flex;gap:14px;flex-wrap:wrap;padding:4px 16px 14px;font-size:13px;color:var(--mut)}
+.sug{border:2px dashed var(--line);border-radius:12px;padding:10px 12px;margin:10px 0;font-size:14px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%) translateY(140px);background:var(--dark);color:#FFF8EF;padding:12px 18px;border-radius:12px;transition:transform .25s;z-index:40;max-width:92vw}
+.toast.on{transform:translateX(-50%)}
+.modal{position:fixed;inset:0;background:#0009;display:none;align-items:center;justify-content:center;z-index:30;padding:14px}.modal.on{display:flex}
+.sheet{background:var(--panel);width:min(680px,100%);max-height:92vh;overflow:auto;border-radius:14px;padding:22px}
+.pdf{background:#fff;color:#181B16}
+.pdf .ph{display:flex;justify-content:space-between;gap:10px;border-bottom:3px solid #ED5E55;padding-bottom:10px;margin-bottom:14px}
+.load{max-width:460px;margin:12vh auto;text-align:center}.load .t{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:14px 0}.load .t span{display:block;height:100%;background:var(--red);width:0;transition:width .2s}
+.back{display:none}
+.tabs2{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}.tabs2 button{background:var(--line)}.tabs2 button.on{background:var(--ink);color:var(--bg)}
+.foot{color:var(--mut);font-size:12px;margin-top:18px}
+.mono{font-variant-numeric:tabular-nums}
+@media(max-width:900px){.split{grid-template-columns:1fr}.det{position:fixed;inset:0;z-index:20;border-radius:0;display:none;max-height:none;top:0}.det.open{display:block}.back{display:inline-flex;align-items:center}}
+@media(max-width:600px){table{font-size:13px}.res{grid-template-columns:repeat(2,minmax(0,1fr))}.kv{grid-template-columns:7em minmax(0,1fr)}.hb{grid-template-columns:6em minmax(0,1fr) 4em}.who span{display:none}
+.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mut)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){.toast,.load .t span{transition:none}}
+</style>
+</head>
+<body>
+<script src="config.js"></script>
+<header class="top">
+  <div class="logo">EBLE<b>.</b>CRM</div><span class="tag" id="tag">podgląd</span>
+  <div class="who"><span>Zalogowany:</span><button data-u="Maciej" class="on">Maciej</button><button data-u="Rafał">Rafał</button></div>
+</header>
+<nav id="nav"></nav>
+<main id="main"><div class="load"><h2>Ładuję bazę szkół…</h2><div class="t"><span id="lp"></span></div><div class="mut" id="lt">17 636 szkół, historia kontaktów, zamówienia</div></div></main>
+<div class="modal" id="modal"><div class="sheet" id="sheet"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+// ====================================================== narzędzia
+const $=s=>document.querySelector(s),main=$("#main");
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pad=n=>String(n).padStart(2,"0");
+const isoD=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+const TODAY=isoD(new Date());
+const addD=(iso,n)=>{const[y,m,d]=iso.split("-").map(Number);return isoD(new Date(y,m-1,d+n))};
+const fD=iso=>iso?iso.slice(8,10)+"."+iso.slice(5,7)+(iso.slice(0,4)!==TODAY.slice(0,4)?"."+iso.slice(0,4):""):"";
+const zl=v=>v==null?"—":v.toLocaleString("pl-PL",{minimumFractionDigits:2,maximumFractionDigits:2})+" zł";
+const zl0=v=>Math.round(v).toLocaleString("pl-PL")+" zł";
+const norm=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/ł/g,"l");
+const toast=t=>{const e=$("#toast");e.textContent=t;e.classList.add("on");clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove("on"),2600)};
+const COL={"Nowy":"#9aa0a6","Mail wysłany":"#8a8a8a","Do kontaktu":"#b97700","Rozmowa telefoniczna":"#2f6fd1","Oferta wysłana":"#7a4bc4","Negocjacje":"#2f6fd1","Zamówienie":"#1f8a4c","Klient":"#1f8a4c","Przegrana":"#a0522d","Nie zainteresowany":"#555","Błędny e-mail":"#c0392b","Nie wysyłać (rezygnacja)":"#ED5E55","Zlikwidowana":"#333"};
+const STATUSY=Object.keys(COL);
+const chip=(t,c)=>`<span class="chip" style="background:${c||COL[t]||"#888"}">${esc(t)}</span>`;
+const UCOL={"Maciej":"#ED5E55","Rafał":"#2f6fd1"};
+const GRUPY={hot:["Gorące leady","#ED5E55"],klient:["Klienci – znają nas","#1f8a4c"],kpo:["Top KPO (lista 3.12)","#2f6fd1"],kpo2:["Kolejka KPO 40+","#7a4bc4"]};
+
+// ====================================================== stan lokalny (podgląd)
+const KEY="eble-crm-podglad-v1";
+let L={zm:{},hist:{},calls:[],prod:null,users:null,wyniki:null,oferty:[],zam:{},wykl:[],limit:40};
+try{Object.assign(L,JSON.parse(localStorage.getItem(KEY)||"{}"))}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(L))}catch(e){toast("Nie udało się zapisać zmian w przeglądarce")}};
+let USERS=L.users||[{imie:"Maciej",rola:"admin",limit:100},{imie:"Rafał",rola:"handlowiec",limit:15}];
+let WYNIKI=L.wyniki||[["Nie odebrano","#8a8a8a",1,null,0],["Oddzwonić","#b97700",2,"Do kontaktu",0],["Zainteresowani – wysłać ofertę","#2f6fd1",1,"Do kontaktu",0],["Oferta wysłana","#7a4bc4",5,"Oferta wysłana",0],["Zamówienie","#1f8a4c",14,"Zamówienie",0],["Mają już szafki","#6b6a63",180,"Nie zainteresowany",0],["Brak budżetu","#a0522d",120,"Przegrana",0],["Nie zainteresowani","#555555",180,"Nie zainteresowany",0],["Prośba o usunięcie (RODO)","#ED5E55",null,"Nie wysyłać (rezygnacja)",1]];
+let U="Maciej";const me=()=>USERS.find(u=>u.imie===U)||USERS[0];const isAdmin=()=>me().rola==="admin";
+
+// ====================================================== dane
+let S=[],BY={},HIST=null,TEM=[],Z=[],P=[],W=[],RAP="";
+const CFG=window.EBLE_CFG||null;let SB=null,ME=null,HC={},MAILE=null;
+const KS=["id","rspo","nazwa","typ","kat","woj","powiat","gmina","miasto","adres","www","tel","email","stan_email","dyrektor","organ","kpo","opiekun","status","prio","krok","termin","wartosc","zgoda","notatki","maile","mail_rafal","klient","wspolna","blokada","grupa","kolejka","kontekst","rekom","szac","ostatni_telefon"];
+const dbErr=r=>{if(r&&r.error){console.error(r.error);toast("Błąd zapisu: "+r.error.message)}return r};
+function loadScript(src){return new Promise((ok,err)=>{const e=document.createElement("script");e.src=src;e.onload=ok;e.onerror=()=>err(new Error("Nie można wczytać "+src));document.head.appendChild(e)})}
+function loginScreen(msg){$("#nav").innerHTML="";$(".who").innerHTML="";
+  main.innerHTML=`<div class="load card in" style="text-align:left"><h2>Zaloguj się do EBLE CRM</h2><p class="mut">Wpisz służbowy e-mail. Wyślemy link logowania – kliknij go na tym samym urządzeniu. Bez haseł.</p>
+  <form id="lf" class="line"><input type="email" id="le" required placeholder="imie.nazwisko@eble.edu.pl" autocomplete="email" aria-label="E-mail"><button class="prim">Wyślij link</button></form><p id="lm" class="mut">${esc(msg||"")}</p></div>`;
+  $("#lf").onsubmit=async e=>{e.preventDefault();const em=$("#le").value.trim();$("#lm").textContent="Wysyłam…";
+    const {error}=await SB.auth.signInWithOtp({email:em,options:{emailRedirectTo:location.origin+location.pathname}});
+    $("#lm").textContent=error?"Nie udało się: "+error.message:"Sprawdź skrzynkę "+em+" i kliknij link (ważny 1 godzinę)."}}
+async function startSB(){
+  await loadScript("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js");
+  SB=supabase.createClient(CFG.url,CFG.key);
+  const {data:{session}}=await SB.auth.getSession();
+  if(!session)return loginScreen();
+  SB.auth.onAuthStateChange(ev=>{if(ev==="SIGNED_OUT")location.reload()});
+  const q=pr=>pr.then(r=>{if(r.error)throw r.error;return r.data});
+  const prof=await q(SB.from("profile").select("*").eq("id",session.user.id).maybeSingle());
+  if(!prof){main.innerHTML=`<div class="load"><h2>Brak dostępu</h2><p class="mut">Konto ${esc(session.user.email)} nie ma jeszcze roli w CRM. Poproś administratora o dodanie tego adresu.</p><button class="sec" id="wyl">Wyloguj</button></div>`;$("#wyl").onclick=()=>SB.auth.signOut();return}
+  ME=prof;U=prof.imie;$("#tag").textContent=prof.rola;
+  $(".who").innerHTML=`<span>${esc(U)}</span><button data-out="1">Wyloguj</button>`;
+  $("#lt").textContent="Pobieram bazę z serwera…";$("#lp").style.width="35%";
+  const[rows,pr,wy,za,pd,wk,of,te]=await Promise.all([q(SB.rpc("szkoly_wszystkie")),q(SB.from("profile").select("*").order("imie")),
+    q(SB.from("wyniki_rozmow").select("*").eq("aktywny",true).order("kolejnosc")),q(SB.from("zamowienia").select("*").order("data",{ascending:false})),
+    q(SB.from("produkty").select("*").order("id")),q(SB.from("wykluczenia").select("*").limit(5000)),q(SB.from("oferty").select("*").order("id")),
+    q(SB.from("historia").select("szkola_id,data,kto,temat").eq("kanal","Telefon").gte("data",addD(TODAY,-30)).limit(5000))]);
+  let koszt={};if(prof.rola==="admin"){const k=await q(SB.from("produkty_koszty").select("*"));k.forEach(x=>koszt[x.produkt_id]=x.koszt_metalbox)}
+  S=rows.map(r=>{const o={};KS.forEach((k,i)=>o[k]=r[i]);o._called=!!o.ostatni_telefon;return o});
+  USERS=pr.map(x=>({id:x.id,imie:x.imie,rola:x.rola,limit:+x.limit_rabatu}));
+  WYNIKI=wy.map(w=>[w.nazwa,w.kolor,w.dni_do_kontaktu,w.nowy_status,w.blokada?1:0,w.id]);
+  Z=za.map((z,i)=>({...z,netto:z.netto==null?null:+z.netto,_i:i}));P=pd.map(x=>({...x,cena:x.cena==null?null:+x.cena,cena_h:x.cena_handlowca==null?null:+x.cena_handlowca,koszt:koszt[x.id]??null}));W=wk;
+  L={zm:{},hist:{},calls:te.map(t=>({u:t.kto,d:t.data,r:t.temat,id:t.szkola_id})),prod:null,users:null,wyniki:null,
+     oferty:of.map(o=>({nr:o.numer,id:o.szkola_id,u:o.opiekun,net:+o.netto,akc:o.status==="Do akceptacji",d:(o.utworzono||"").slice(0,10),dbid:o.id})),zam:{},wykl:[],limit:L.limit||40};
+  for(const s of S){BY[s.id]=s;s._q=norm([s.nazwa,s.miasto,s.tel,s.email,s.dyrektor,s.powiat,s.rspo].join(" "))}
+  route();SB.rpc("maile_wg_osoby").then(r=>{MAILE=r.data||{};if(V==="nadzor")render()});
+}
+async function bulkOpiekun(list,u){const ids=list.filter(s=>s.opiekun!==u).map(s=>s.id);list.forEach(s=>s.opiekun=u);
+  if(!SB){ids.forEach(i=>{L.zm[i]=Object.assign(L.zm[i]||{},{opiekun:u})});save();return ids.length}
+  for(let i=0;i<ids.length;i+=400){const r=await SB.from("szkoly").update({opiekun:u}).in("id",ids.slice(i,i+400));if(r.error){dbErr(r);break}}
+  return ids.length}
+async function getJSON(url,w){const r=await fetch(url);if(!r.ok)throw new Error(url+": "+r.status);
+  const rd=r.body.getReader();let got=0,ch=[];for(;;){const{done,value}=await rd.read();if(done)break;ch.push(value);got+=value.length;
+  if(w){$("#lp").style.width=Math.min(100,got/w*100)+"%";$("#lt").textContent=`Pobrano ${(got/1048576).toFixed(1)} MB z ok. ${(w/1048576).toFixed(1)} MB`}}
+  const b=new Uint8Array(got);let o=0;for(const c of ch){b.set(c,o);o+=c.length}return JSON.parse(new TextDecoder().decode(b))}
+async function load(){
+  if(CFG){try{await startSB()}catch(e){main.innerHTML=`<div class="load"><h2>Nie udało się połączyć z bazą</h2><p class="mut">${esc(e.message)}</p></div>`}return}
+  try{
+    const d=await getJSON("data/szkoly.json",7.8e6);
+    S=d.r.map(r=>{const s={};d.k.forEach((k,i)=>s[k]=r[i]);return s});
+    [Z,P,W]=await Promise.all(["zamowienia","produkty","wykluczenia"].map(n=>getJSON(`data/${n}.json`)));
+    try{RAP=await (await fetch("data/raport_importu.md")).text()}catch(e){}
+  }catch(e){main.innerHTML=`<div class="load"><h2>Nie udało się wczytać danych</h2><p class="mut">${esc(e.message)}</p></div>`;return}
+  if(L.prod)P=L.prod;
+  for(const s of S){Object.assign(s,L.zm[s.id]||{});BY[s.id]=s;s._q=norm([s.nazwa,s.miasto,s.tel,s.email,s.dyrektor,s.powiat,s.rspo].join(" "));}
+  (L.nowe||[]).forEach(s=>{S.push(s);BY[s.id]=s;s._q=norm([s.nazwa,s.miasto,s.tel,s.email].join(" "))});
+  Z.forEach((z,i)=>{z._i=i;if(L.zam[i])z.status=L.zam[i]});
+  route();
+  getJSON("data/historia.json").then(h=>{HIST=h.h;TEM=h.tematy;if(["szkoly","dzis","nadzor"].includes(V)&&sel||V==="nadzor")render()}).catch(()=>{HIST={}});
+}
+const patch=(s,p)=>{Object.assign(s,p);
+  if(SB){const d={};for(const k in p){if(k==="_called")d.ostatni_telefon=TODAY;else if(k[0]!=="_")d[k]=p[k]}
+    SB.from("szkoly").update(d).eq("id",s.id).then(dbErr);return}
+  L.zm[s.id]=Object.assign(L.zm[s.id]||{},p);save()};
+const addHist=(id,e)=>{if(SB){(HC[id]=HC[id]||[]).unshift(e);
+    SB.from("historia").insert({szkola_id:id,data:e.d,kanal:e.kanal,kierunek:e.kier||null,kto:e.kto,temat:e.t,notatka:e.n||null,wynik:e.w||null}).then(dbErr);return}
+  (L.hist[id]=L.hist[id]||[]).push(e);save()};
+const histReady=id=>SB?Array.isArray(HC[id]):!!HIST;
+const histOf=id=>{if(SB){if(!(id in HC)){HC[id]=null;SB.from("historia").select("*").eq("szkola_id",id).order("data",{ascending:false,nullsFirst:false}).limit(500).then(r=>{
+    HC[id]=(r.data||[]).map(h=>({d:h.data,kanal:h.kanal,kier:h.kierunek,kto:h.kto,t:h.temat,w:h.wynik,n:h.notatka}));if(sel===id)render()})}return HC[id]||[]}
+  const a=(HIST&&HIST[id]||[]).map(h=>({d:h[0],kanal:h[1],kier:h[2],kto:h[3],t:TEM[h[4]],email:h[5],w:h[6]}));
+  return a.concat(L.hist[id]||[]).sort((x,y)=>(y.d||"").localeCompare(x.d||""))};
+const callsToday=u=>L.calls.filter(c=>c.u===u&&c.d===TODAY);
+
+// ====================================================== dobór szafek do sprzętu KPO
+const CAP=[["KRAFT16",16],["KRAFT20",20],["SCANDI30",30],["SCANDI36",36]];
+function dobor(n){if(!n)return null;const pr=CAP.map(([k,c])=>{const p=P.find(x=>x.kod===k&&(x.wariant==="Basic"||!x.wariant));return[k,c,p?p.cena:null]}).filter(x=>x[2]);
+  const M=n+36,best=Array(M+1).fill(null);best[0]={c:0,it:{}};
+  for(let v=1;v<=M;v++)for(const[k,c,p]of pr){const b=best[Math.max(0,v-c)];if(!b)continue;const cost=b.c+p;if(!best[v]||cost<best[v].c){const it={...b.it};it[k]=(it[k]||0)+1;best[v]={c:cost,it}}}
+  let r=null;for(let v=n;v<=M;v++)if(best[v]&&(!r||best[v].c<r.c))r=best[v];return r}
+const doborTxt=r=>Object.entries(r.it).map(([k,q])=>`${q}× ${k}`).join(" + ");
+
+// ====================================================== lista „na dziś”
+function dzis(u){
+  const mine=S.filter(s=>s.opiekun===u&&!s.blokada&&s.status!=="Zlikwidowana");
+  const term=mine.filter(s=>s.termin&&s.termin<=TODAY).sort((a,b)=>(a.prio||"Z").localeCompare(b.prio||"Z")||a.termin.localeCompare(b.termin));
+  const tset=new Set(term.map(s=>s.id));
+  const left=Math.max(0,(L.limit||40)-callsToday(u).length);
+  const q=mine.filter(s=>s.grupa&&!tset.has(s.id)&&!s._called&&!s.ostatni_telefon&&!(s.termin&&s.termin>TODAY)).sort((a,b)=>a.kolejka-b.kolejka).slice(0,left);
+  return{term,q,left}}
+
+// ====================================================== widoki
+let V="dzis",sel=null,q="",F={woj:"",op:"",st:"",gr:"",kpo:""},adminTab="przydzial",nadzorTab="aktywnosc";
+let OF={id:null,lines:[],rab:0};
+
+function navHTML(){const d=dzis(U);const tabs=[["dzis","Na dziś",d.term.length+d.q.length],["szkoly","Szkoły"],["oferta","Oferta"],["zamowienia","Zamówienia"],["katalog","Katalog"]];
+  if(isAdmin())tabs.push(["nadzor","Nadzór"],["admin","Admin"]);
+  return tabs.map(([v,t,c])=>`<a href="#${v}" class="${V===v?"on":""}">${t}${c!=null?`<span class="cnt">${c}</span>`:""}</a>`).join("")}
+
+const row=s=>`<div class="row ${sel===s.id?"sel":""}" tabindex="0" data-id="${s.id}">
+ <div><div class="n">${esc(s.nazwa)}</div><div class="m">${esc(s.miasto||"")}${s.woj?" · "+esc(s.woj):""}${s.kpo?" · KPO "+s.kpo+" szt.":""}${s.krok?" · "+esc(s.krok):""}</div></div>
+ <div class="r">${s.prio?chip(s.prio,s.prio==="A"?"#ED5E55":s.prio==="B"?"#b97700":"#8a8a8a")+" ":""}${chip(s.status)}
+ <div class="m">${s.blokada?"⛔ nie kontaktować":s.termin?(s.termin<TODAY?"zaległe "+fD(s.termin):"termin "+fD(s.termin)):esc(s.opiekun)}</div></div></div>`;
+
+function karta(){
+  const s=BY[sel];if(!s)return`<div class="card det"><div class="empty">Kliknij szkołę na liście, żeby otworzyć kartę.<br><br>Skrót: wpisz nazwę, miasto, telefon lub e-mail w zakładce Szkoły.</div></div>`;
+  const mine=isAdmin()||s.opiekun===U||!s.opiekun;const tels=(s.tel||"").split(" / ").filter(Boolean);
+  const db=dobor(s.kpo);const h=histOf(s.id);const zs=Z.filter(z=>z.id_szkoly===s.id);
+  const maile=h.filter(x=>x.kanal==="E-mail"&&x.kier==="wychodzący").length;
+  return`<div class="card det open"><div class="in">
+  <button class="sec back" data-a="close">← Lista</button>
+  <h2 style="font-size:21px;margin-top:6px">${esc(s.nazwa)}</h2>
+  <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">${chip(s.status)}${s.prio?chip("Priorytet "+s.prio,"#181B16"):""}${chip("Opiekun: "+(s.opiekun||"brak"),UCOL[s.opiekun]||"#888")}${s.klient&&s.status!=="Klient"?chip("Klient EBLE","#1f8a4c"):""}</div>
+  ${s.blokada?`<div class="ban">⛔ ${esc(s.blokada)}</div>`:""}
+  ${s.kontekst?`<div class="ctx"><b>Przed telefonem:</b> ${esc(s.kontekst)}</div>`:""}
+  <div style="margin:12px 0">${s.blokada?"":tels.map(t=>`<a class="tel" href="tel:${esc(t.replace(/\D/g,""))}">📞 ${esc(t)}</a>`).join("")}</div>
+  <dl class="kv"><dt>Dyrektor / osoba</dt><dd>${esc(s.dyrektor||"—")}</dd>
+  <dt>E-mail</dt><dd>${s.email?esc(s.email):"<span class=mut>brak / nie działa</span>"}${s.wspolna?` <span class="mut">(wspólna skrzynka z ${esc(s.wspolna)})</span>`:""}</dd>
+  <dt>Adres</dt><dd>${esc(s.adres||s.miasto||"—")}${s.powiat?`, pow. ${esc(s.powiat)}`:""}</dd>
+  <dt>Typ</dt><dd>${esc(s.typ||"—")}${s.rspo?` · RSPO ${s.rspo}`:""}</dd>
+  <dt>Organ</dt><dd>${esc(s.organ||"—")}</dd>
+  ${s.www?`<dt>WWW</dt><dd><a href="https://${esc(String(s.www).replace(/^https?:\/\//,""))}" target="_blank" rel="noopener">${esc(s.www)}</a></dd>`:""}
+  <dt>Maile od nas</dt><dd>${histReady(s.id)?maile:"…"}${s.mail_rafal?" · w tym od Rafała":""}</dd></dl>
+  ${s.kpo?`<div class="sug"><b>Sprzęt z KPO: ${s.kpo} szt.</b>${db?`<br>Dobór szafek: <b>${doborTxt(db)}</b> = ${zl0(db.c)} netto (Basic)`:""}
+   <div class="mut" style="font-size:13px">To wszystkie urządzenia z KPO, nie tylko laptopy – dopytaj w rozmowie.</div>
+   ${db&&!s.blokada?`<button class="sec" style="margin-top:8px" data-a="ofdobor">Zrób ofertę z tego doboru</button>`:""}</div>`:""}
+  ${!s.blokada&&mine?`<h3 style="font-size:16px;margin-top:14px">Wynik rozmowy</h3>
+  <input id="nt" placeholder="Notatka z rozmowy (opcjonalnie)…" style="width:100%;margin-top:8px" aria-label="Notatka">
+  <div class="res">${WYNIKI.map((r,i)=>`<button data-r="${i}" style="background:${r[1]}">${esc(r[0])}</button>`).join("")}</div>`:""}
+  ${!mine?`<div class="ctx">To szkoła opiekuna ${esc(s.opiekun)} – możesz przeglądać, wyniki wpisuje opiekun.</div>`:""}
+  <details ${mine?"":"hidden"} style="margin:10px 0"><summary style="cursor:pointer;font-weight:600;padding:8px 0">Edytuj: status, priorytet, następny krok${isAdmin()?", opiekun":""}</summary>
+   <div style="display:grid;gap:8px;margin-top:8px">
+   <div class="line"><select id="eSt" aria-label="Status">${STATUSY.map(x=>`<option ${x===s.status?"selected":""}>${x}</option>`).join("")}</select>
+   <select id="ePr" aria-label="Priorytet"><option value="">bez priorytetu</option>${["A","B","C"].map(x=>`<option ${x===s.prio?"selected":""}>${x}</option>`).join("")}</select>
+   ${isAdmin()?`<select id="eOp" aria-label="Opiekun">${USERS.map(u=>`<option ${u.imie===s.opiekun?"selected":""}>${esc(u.imie)}</option>`).join("")}</select>`:""}</div>
+   <div class="line"><input id="eKr" placeholder="Następny krok" value="${esc(s.krok||"")}" aria-label="Następny krok"><input id="eTe" type="date" value="${esc(s.termin||"")}" aria-label="Termin"></div>
+   <textarea id="eNo" placeholder="Notatki" aria-label="Notatki">${esc(s.notatki||"")}</textarea>
+   <div class="line"><button class="prim" data-a="zapisz">Zapisz</button>${isAdmin()&&!s.blokada?`<button class="sec" data-a="rodo">RODO: usuń dane i zablokuj</button>`:""}</div></div></details>
+  <div class="line" style="margin:6px 0 14px">${s.blokada?"":`<button class="prim" data-a="oferta">Wystaw ofertę</button>`}${s.email&&!s.blokada?`<a class="sec" style="display:inline-flex;align-items:center;padding:0 14px;border-radius:10px;min-height:44px;text-decoration:none;color:inherit;font-weight:600;background:var(--line)" href="mailto:${esc(s.email)}">✉ ${esc(s.email)}</a>`:""}</div>
+  ${zs.length?`<h3 style="font-size:16px;margin-bottom:6px">Zamówienia</h3>${zs.map(z=>`<div class="ctx" style="background:light-dark(#e5f4e4,#1d3322)"><b>${fD(z.data)}</b> · ${esc(z.produkty)}${z.netto?" · "+zl(z.netto):""} · ${esc(z.status)}</div>`).join("")}`:""}
+  ${s.notatki?`<div class="ctx" style="background:var(--soft)"><b>Notatki:</b> ${esc(s.notatki)}</div>`:""}
+  <h3 style="font-size:16px;margin:14px 0 8px">Historia ${histReady(s.id)?`<span class="mut" style="font-weight:400">(${h.length})</span>`:"<span class=mut>– wczytuję…</span>"}</h3>
+  <ul class="tl">${h.slice(0,60).map(x=>`<li style="--c:${x.kanal==="Telefon"?"#2f6fd1":x.kier==="przychodzący"?"#b97700":x.kanal==="Zamówienie"?"#1f8a4c":"#8a8a8a"}"><time>${x.d?fD(x.d):"03–16.11"} · ${esc(x.kto)} · ${esc(x.kanal)}</time>${esc(x.t)}${x.w&&x.w!=="Wysłany"?` – <i>${esc(x.w)}</i>`:""}${x.n?`<br><span class="mut">${esc(x.n)}</span>`:""}</li>`).join("")}${h.length>60?`<li>… i ${h.length-60} starszych</li>`:""}</ul>
+ </div></div>`}
+
+function vDzis(){const{term,q,left}=dzis(U);const done=callsToday(U).length;
+  const grp=(arr,k)=>{const a=arr.filter(s=>s.grupa===k);return a.length?`<div class="grp"><span class="dot" style="background:${GRUPY[k][1]}"></span>${GRUPY[k][0]} (${a.length})</div>${a.map(row).join("")}`:""};
+  return`<div class="split"><div class="card"><div class="hd"><h2>Na dziś · ${esc(U)}</h2><small>wykonane dziś: ${done} · cel ${L.limit||40}</small></div>
+  ${term.length?`<div class="grp"><span class="dot" style="background:#ED5E55"></span>Terminy na dziś i zaległe (${term.length})</div>${term.map(row).join("")}`:""}
+  ${["hot","klient","kpo","kpo2"].map(k=>grp(q,k)).join("")}
+  ${!term.length&&!q.length?`<div class="empty">${left?"Brak szkół w kolejce dla tej osoby.":"Dzienny cel zrobiony – dobra robota!"}</div>`:""}
+  </div>${karta()}</div>`}
+
+function filtered(){const t=norm(q).trim().split(/\s+/).filter(Boolean),k=+F.kpo||0;
+  return S.filter(s=>(!t.length||t.every(w=>s._q.includes(w)))&&(!F.woj||s.woj===F.woj)&&(!F.op||s.opiekun===F.op)&&(!F.st||s.status===F.st)&&(!F.gr||(F.gr==="blok"?s.blokada:s.grupa===F.gr))&&(!k||(s.kpo||0)>=k))}
+function vSzkoly(){const A=filtered();const W_=[...new Set(S.map(s=>s.woj).filter(Boolean))].sort();
+  const sorted=q?A:A.slice().sort((a,b)=>(b.kpo||0)-(a.kpo||0));
+  return`<div class="split"><div class="card"><div class="hd"><h2>Szkoły</h2><small>${A.length.toLocaleString("pl-PL")} z ${S.length.toLocaleString("pl-PL")}</small></div>
+  <div class="bar"><input type="search" id="q" placeholder="Szukaj: nazwa, miasto, telefon, e-mail, dyrektor, RSPO…" value="${esc(q)}" aria-label="Szukaj"></div>
+  <div class="bar">
+   <select data-f="woj" aria-label="Województwo"><option value="">Wszystkie województwa</option>${W_.map(w=>`<option ${F.woj===w?"selected":""}>${esc(w)}</option>`).join("")}</select>
+   <select data-f="op" aria-label="Opiekun"><option value="">Każdy opiekun</option>${USERS.map(u=>`<option ${F.op===u.imie?"selected":""}>${esc(u.imie)}</option>`).join("")}</select>
+   <select data-f="st" aria-label="Status"><option value="">Każdy status</option>${STATUSY.map(x=>`<option ${F.st===x?"selected":""}>${x}</option>`).join("")}</select>
+   <select data-f="gr" aria-label="Grupa"><option value="">Każda grupa</option>${Object.entries(GRUPY).map(([k,v])=>`<option value="${k}" ${F.gr===k?"selected":""}>${v[0]}</option>`).join("")}<option value="blok" ${F.gr==="blok"?"selected":""}>Zablokowane (RODO)</option></select>
+   <select data-f="kpo" aria-label="KPO"><option value="">KPO – dowolnie</option>${[1,40,100,200].map(k=>`<option value="${k}" ${+F.kpo===k?"selected":""}>KPO ≥ ${k} szt.</option>`).join("")}</select>
+  </div>
+  ${isAdmin()&&A.length&&A.length<S.length?`<div class="warn line" style="margin:0 16px 12px">Przydziel ${A.length.toLocaleString("pl-PL")} wyników do: ${USERS.map(u=>`<button class="sec" data-przydziel="${esc(u.imie)}">${esc(u.imie)}</button>`).join("")}</div>`:""}
+  ${sorted.slice(0,100).map(row).join("")||`<div class="empty">Brak wyników.</div>`}
+  ${A.length>100?`<div class="empty">Pokazuję 100 pierwszych${q?"":" (posortowane wg sprzętu KPO)"} – zawęź wyszukiwanie.</div>`:""}
+  </div>${karta()}</div>`}
+
+function vOferta(){const s=BY[OF.id];const lim=me().limit;
+  const prods=P.filter(p=>p.aktywny!==false&&p.cena!=null);
+  const sum=OF.lines.reduce((a,l)=>a+l.q*l.c,0),net=sum*(1-OF.rab/100),over=OF.rab>lim;
+  return`<div class="card"><div class="hd"><h2>Oferta</h2><small>ceny netto z katalogu · limit rabatu ${esc(U)}: ${lim}%</small></div>
+  <div class="bar"><input type="search" id="ofq" placeholder="Szkoła: wpisz nazwę, miasto lub e-mail…" aria-label="Szukaj szkoły" value="${s?esc(s.nazwa):""}" style="flex:1 1 320px"></div>
+  <div id="ofres"></div>
+  ${s?`<div class="warn"><b>${esc(s.nazwa)}</b> · ${esc(s.miasto||"")} · ${esc(s.email||"brak e-maila")}${s.kpo?` · KPO ${s.kpo} szt.`:""}${s.blokada?" · ⛔ zablokowana":""}</div>`:""}
+  <div class="scroll"><table class="stack"><thead><tr><th>Produkt</th><th class="num" style="width:90px">Ilość</th><th class="num">Cena netto</th><th class="num">Wartość</th><th></th></tr></thead><tbody>
+  ${OF.lines.map((l,i)=>`<tr><td data-l="Produkt"><select data-lp="${i}" aria-label="Produkt">${prods.map((p,j)=>`<option value="${j}" ${p.kod===l.k&&p.wariant===l.w?"selected":""}>${esc(p.kod+(p.wariant?" "+p.wariant:"")+" – "+p.nazwa)}</option>`).join("")}</select></td>
+  <td data-l="Ilość"><input type="number" min="1" value="${l.q}" data-lq="${i}" aria-label="Ilość" style="text-align:right"></td><td class="num" data-l="Cena">${zl(l.c)}</td><td class="num" data-l="Wartość">${zl(l.q*l.c)}</td>
+  <td><button class="sec" data-ld="${i}" aria-label="Usuń pozycję" style="min-height:40px">✕</button></td></tr>`).join("")||`<tr><td colspan="5" class="empty">Dodaj pozycję albo otwórz kartę szkoły i kliknij „Zrób ofertę z tego doboru”.</td></tr>`}</tbody></table></div>
+  <div class="bar" style="padding-top:12px"><button class="sec" data-a="addl">+ Dodaj pozycję</button>
+  <label style="display:flex;align-items:center;gap:8px;margin-left:auto">Rabat % <input type="number" id="rab" min="0" max="60" value="${OF.rab}" style="width:90px"></label></div>
+  ${over?`<div class="warn">Rabat ${OF.rab}% jest ponad Twój limit (${lim}%). Oferta trafi do akceptacji admina.</div>`:""}
+  <div class="tot"><span class="mut">Przed rabatem ${zl(sum)}</span><span>Razem netto <span class="big">${zl(net)}</span></span><span class="mut">brutto ${zl(net*1.23)}</span></div>
+  <div class="bar"><button class="prim" data-a="ofpdf" ${!s||!OF.lines.length||s.blokada?"disabled":""}>${over?"Wyślij do akceptacji":"Podgląd oferty PDF"}</button></div></div>
+  ${L.oferty.length?`<div class="card" style="margin-top:16px"><div class="hd"><h2>Ostatnie oferty</h2></div><div class="scroll"><table class="stack"><thead><tr><th>Numer</th><th>Szkoła</th><th>Kto</th><th class="num">Netto</th><th>Status</th></tr></thead><tbody>
+  ${L.oferty.slice().reverse().filter(o=>isAdmin()||o.u===U).slice(0,20).map(o=>`<tr><td data-l="Numer">${esc(o.nr)}</td><td data-l="Szkoła">${esc(BY[o.id]?.nazwa||"")}</td><td data-l="Kto">${esc(o.u)}</td><td class="num" data-l="Netto">${zl(o.net)}</td><td data-l="Status">${o.akc?`${chip("Do akceptacji","#b97700")} ${isAdmin()?`<button class="ok" data-akc="${esc(o.nr)}" style="min-height:32px">Akceptuj</button>`:""}`:chip("Wysłana","#7a4bc4")}</td></tr>`).join("")}</tbody></table></div></div>`:""}`}
+
+function vZam(){const A=Z.filter(z=>isAdmin()||z.opiekun===U);const STZ=["Do potwierdzenia","Zamówione w Metalbox","W realizacji","Dostarczone","Zafakturowane","Zrealizowane"];
+  return`<div class="card"><div class="hd"><h2>Zamówienia 2026</h2><small>${A.length} pozycji · znane kwoty ${zl(A.reduce((a,z)=>a+(z.netto||0),0))} netto</small></div>
+  <div class="scroll"><table class="stack"><thead><tr><th>Data</th><th>Podmiot</th><th>Produkty</th><th class="num">Netto</th><th>Faktura (NIP)</th><th>Status</th></tr></thead><tbody>
+  ${A.slice().sort((a,b)=>(b.data||"").localeCompare(a.data||"")).map(z=>`<tr><td data-l="Data" class="mono">${fD(z.data)}</td><td data-l="Podmiot">${z.id_szkoly?`<a href="#szkoly" data-open="${z.id_szkoly}">${esc(z.podmiot)}</a>`:esc(z.podmiot)}<div class="mut">${esc(z.miasto||"")}</div></td>
+  <td data-l="Produkty">${esc(z.produkty)}</td><td class="num" data-l="Netto">${z.netto?zl(z.netto):"—"}</td>
+  <td data-l="Faktura">${z.nabywca_nip?`nabywca ${esc(z.nabywca_nip)}${z.odbiorca_nip?`<br>odbiorca ${esc(z.odbiorca_nip)}`:""}`:"<span class=mut>—</span>"}</td>
+  <td data-l="Status">${isAdmin()?`<select data-zs="${z._i}" aria-label="Status zamówienia">${[...new Set([z.status,...STZ])].map(x=>`<option ${x===z.status?"selected":""}>${esc(x)}</option>`).join("")}</select>`:esc(z.status)}</td></tr>`).join("")}</tbody></table></div></div>
+  <p class="foot">Źródło: arkusz „Zamówienia (dokumenty)” z 3.12. Etap 2: zamówienie tworzone z zaakceptowanej oferty, dane z GUS po NIP, formularz do Metalbox.</p>`}
+
+function vKatalog(){const ad=isAdmin();
+  return`<div class="card"><div class="hd"><h2>Katalog produktów</h2><small>${P.length} pozycji · ceny netto</small></div>
+  <div class="scroll"><table class="stack"><thead><tr><th>Kod</th><th>Nazwa</th><th>Wariant</th><th class="num">Cena katalogowa</th><th class="num">Cena handlowca</th>${ad?`<th class="num">Koszt Metalbox</th>`:""}<th>Aktywny</th></tr></thead><tbody>
+  ${P.map((p,i)=>ad?`<tr><td data-l="Kod"><input value="${esc(p.kod)}" data-pe="${i}:kod" aria-label="Kod"></td><td data-l="Nazwa"><input value="${esc(p.nazwa)}" data-pe="${i}:nazwa" aria-label="Nazwa"></td>
+   <td data-l="Wariant"><input value="${esc(p.wariant||"")}" data-pe="${i}:wariant" aria-label="Wariant" style="max-width:110px"></td>
+   <td data-l="Katalogowa"><input type="number" step="0.01" value="${p.cena??""}" data-pe="${i}:cena" aria-label="Cena katalogowa" style="text-align:right;max-width:130px"></td>
+   <td data-l="Handlowca"><input type="number" step="0.01" value="${p.cena_h??""}" data-pe="${i}:cena_h" aria-label="Cena handlowca" style="text-align:right;max-width:130px"></td>
+   <td data-l="Koszt"><input type="number" step="0.01" value="${p.koszt??""}" data-pe="${i}:koszt" aria-label="Koszt Metalbox" style="text-align:right;max-width:130px"></td>
+   <td data-l="Aktywny"><input type="checkbox" ${p.aktywny!==false?"checked":""} data-pe="${i}:aktywny" aria-label="Aktywny" style="min-height:24px;width:24px"></td></tr>`
+  :`<tr><td data-l="Kod">${esc(p.kod)}</td><td data-l="Nazwa">${esc(p.nazwa)}</td><td data-l="Wariant">${esc(p.wariant||"")}</td><td class="num" data-l="Katalogowa">${p.cena!=null?zl(p.cena):"do ustalenia"}</td><td class="num" data-l="Handlowca">${p.cena_h!=null?zl(p.cena_h):"—"}</td><td data-l="Aktywny">${p.aktywny!==false?"tak":"nie"}</td></tr>`).join("")}</tbody></table></div>
+  ${ad?`<div class="bar" style="padding-top:12px"><button class="prim" data-a="addp">+ Nowy produkt</button><span class="mut" style="align-self:center">Zmiany zapisują się od razu. Koszt Metalbox widzi tylko admin.</span></div>`:""}</div>`}
+
+function vNadzor(){
+  const ppl=USERS.map(u=>u.imie);const days=[...Array(7)].map((_,i)=>addD(TODAY,i-6));
+  const calls=d=>ppl.map(u=>L.calls.filter(c=>c.u===u&&c.d===d).length);
+  const dmax=Math.max(1,...days.flatMap(calls));
+  const pipe=["Mail wysłany","Do kontaktu","Oferta wysłana","Negocjacje","Zamówienie","Klient"];
+  const cnt=(u,st)=>S.filter(s=>s.opiekun===u&&s.status===st).length;
+  const zal=u=>S.filter(s=>s.opiekun===u&&!s.blokada&&s.termin&&s.termin<TODAY).length;
+  let mail=null;if(SB&&MAILE){mail={};for(const k in MAILE){const u=k==="info@"?"Maciej":k;mail[u]=(mail[u]||0)+MAILE[k]}}else if(HIST){mail={};for(const id in HIST)for(const h of HIST[id])if(h[1]==="E-mail"&&h[2]==="wychodzący"){const k=h[3]==="info@"?"Maciej":h[3];mail[k]=(mail[k]||0)+1}}
+  const of=u=>L.oferty.filter(o=>o.u===u);
+  return`<div class="kpis">${ppl.map(u=>`<div class="card kpi"><div class="l">${esc(u)} – rozmowy dziś</div><div class="v" style="color:${UCOL[u]||"inherit"}">${callsToday(u).length}</div><div class="mut">zaległe terminy: ${zal(u)}</div></div>`).join("")}
+  <div class="card kpi"><div class="l">Oferty z CRM (wszyscy)</div><div class="v">${zl0(L.oferty.reduce((a,o)=>a+o.net,0))}</div><div class="mut">${L.oferty.length} ofert</div></div>
+  <div class="card kpi"><div class="l">Zamówienia 2026 (znane kwoty)</div><div class="v">${zl0(Z.reduce((a,z)=>a+(z.netto||0),0))}</div><div class="mut">${Z.length} zamówień</div></div></div>
+  <div class="split"><div class="card"><div class="hd"><h2>Rozmowy w ostatnich 7 dniach</h2><small>z przycisków wyników</small></div>
+  ${days.map(d=>{const c=calls(d);return`<div class="hb"><span>${new Date(d+"T12:00").toLocaleDateString("pl-PL",{weekday:"short"})} ${fD(d)}</span><div style="display:grid;gap:3px">${c.map((n,i)=>`<div class="t"><span style="width:${n/dmax*100}%;background:${UCOL[ppl[i]]||"#888"}"></span></div>`).join("")}</div><span class="num">${c.join(" / ")}</span></div>`}).join("")}
+  <div class="leg">${ppl.map(u=>`<span><span class="dot" style="background:${UCOL[u]||"#888"}"></span> ${esc(u)}</span>`).join("")}</div>
+  <div class="hd"><h2 style="font-size:18px">Ostatnie wpisy</h2></div>
+  <ul class="tl" style="margin:0 16px 16px">${L.calls.slice(-10).reverse().map(c=>`<li style="--c:${UCOL[c.u]||"#888"}"><time>${fD(c.d)} · ${esc(c.u)}</time>${esc(c.r)} – ${esc(BY[c.id]?.nazwa||"")}</li>`).join("")||"<li>Brak – wpisy pojawią się po pierwszych rozmowach.</li>"}</ul></div>
+  <div class="card"><div class="hd"><h2>Lejek wg opiekuna</h2><small>stan bazy teraz</small></div>
+  <div class="scroll"><table><thead><tr><th>Etap</th>${ppl.map(u=>`<th class="num">${esc(u)}</th>`).join("")}</tr></thead><tbody>
+  <tr><td>Szkoły w opiece</td>${ppl.map(u=>`<td class="num">${S.filter(s=>s.opiekun===u).length.toLocaleString("pl-PL")}</td>`).join("")}</tr>
+  <tr><td>Maile wysłane</td>${ppl.map(u=>`<td class="num">${mail?(mail[u]||0).toLocaleString("pl-PL"):"…"}</td>`).join("")}</tr>
+  ${pipe.map(st=>`<tr><td>${chip(st)}</td>${ppl.map(u=>`<td class="num">${cnt(u,st).toLocaleString("pl-PL")}</td>`).join("")}</tr>`).join("")}
+  <tr><td>Oferty z CRM</td>${ppl.map(u=>`<td class="num">${of(u).length} · ${zl0(of(u).reduce((a,o)=>a+o.net,0))}</td>`).join("")}</tr>
+  <tr><td>Zaległe terminy</td>${ppl.map(u=>`<td class="num">${zal(u)}</td>`).join("")}</tr></tbody></table></div>
+  <p class="foot" style="padding:0 16px 12px">Maile info@ liczone do Macieja. Maile Rafała pochodzą z bazy startowej (do 26.11).</p></div></div>`}
+
+function vAdmin(){
+  const tabs=[["przydzial","Przydział szkół"],["ludzie","Użytkownicy"],["wyniki","Wyniki rozmów"],["wykl","Wykluczenia"],["raport","Raport importu"]];
+  let body="";
+  if(adminTab==="przydzial"){const W_=[...new Set(S.map(s=>s.woj).filter(Boolean))].sort();
+    body=`<div class="card"><div class="hd"><h2>Przydział szkół wg województw</h2><small>kliknij, aby przypisać całe województwo</small></div>
+    <div class="scroll"><table class="stack"><thead><tr><th>Województwo</th>${USERS.map(u=>`<th class="num">${esc(u.imie)}</th>`).join("")}<th>Przypisz wszystkie do</th></tr></thead><tbody>
+    ${W_.map(w=>`<tr><td data-l="Województwo">${esc(w)}</td>${USERS.map(u=>`<td class="num" data-l="${esc(u.imie)}">${S.filter(s=>s.woj===w&&s.opiekun===u.imie).length.toLocaleString("pl-PL")}</td>`).join("")}
+    <td data-l="Przypisz">${USERS.map(u=>`<button class="sec" style="min-height:34px;margin:2px" data-pw="${esc(w)}|${esc(u.imie)}">${esc(u.imie)}</button>`).join("")}</td></tr>`).join("")}</tbody></table></div>
+    <p class="foot" style="padding:0 16px 12px">Dokładniejszy przydział (powiat, typ szkoły, KPO): zakładka Szkoły → filtry → „Przydziel wyniki do…”. Każda zmiana opiekuna zapisuje się w historii (do prowizji).</p></div>`}
+  if(adminTab==="ludzie")body=`<div class="card"><div class="hd"><h2>Użytkownicy</h2></div><div class="scroll"><table class="stack"><thead><tr><th>Imię</th><th>Rola</th><th class="num">Limit rabatu %</th><th class="num">Szkół</th></tr></thead><tbody>
+    ${USERS.map((u,i)=>`<tr><td data-l="Imię">${esc(u.imie)}</td><td data-l="Rola"><select data-ue="${i}:rola" aria-label="Rola">${["admin","handlowiec"].map(r=>`<option ${r===u.rola?"selected":""}>${r}</option>`).join("")}</select></td>
+    <td data-l="Limit"><input type="number" value="${u.limit}" data-ue="${i}:limit" aria-label="Limit rabatu" style="text-align:right;max-width:110px"></td><td class="num" data-l="Szkół">${S.filter(s=>s.opiekun===u.imie).length.toLocaleString("pl-PL")}</td></tr>`).join("")}</tbody></table></div>
+    <div class="bar" style="padding-top:12px"><input id="nu" placeholder="Imię nowego handlowca" aria-label="Imię">${SB?`<input id="nue" type="email" placeholder="jego e-mail służbowy" aria-label="E-mail">`:""}<button class="prim" data-a="addu">+ Dodaj handlowca</button></div>
+    <div class="bar"><label class="line">Dzienny cel rozmów na osobę <input type="number" id="lim" value="${L.limit||40}" style="width:100px"></label></div>
+    <p class="foot" style="padding:0 16px 12px">${SB?"Nowa osoba loguje się linkiem z maila na adres, który tu wpiszesz. Bez haseł.":"W wersji na serwerze każdy loguje się linkiem z maila, bez haseł."}</p></div>`;
+  if(adminTab==="wyniki")body=`<div class="card"><div class="hd"><h2>Przyciski wyników rozmowy</h2><small>nazwa · kolor · za ile dni kolejny kontakt · nowy status</small></div><div class="scroll"><table class="stack"><thead><tr><th>Nazwa</th><th>Kolor</th><th class="num">Dni</th><th>Nowy status</th><th>Blokada RODO</th><th></th></tr></thead><tbody>
+    ${WYNIKI.map((r,i)=>`<tr><td data-l="Nazwa"><input value="${esc(r[0])}" data-we="${i}:0" aria-label="Nazwa"></td><td data-l="Kolor"><input type="color" value="${esc(r[1])}" data-we="${i}:1" aria-label="Kolor" style="width:60px;padding:2px"></td>
+    <td data-l="Dni"><input type="number" value="${r[2]??""}" data-we="${i}:2" aria-label="Dni" style="text-align:right;max-width:90px"></td>
+    <td data-l="Status"><select data-we="${i}:3" aria-label="Nowy status"><option value="">bez zmiany</option>${STATUSY.map(x=>`<option ${x===r[3]?"selected":""}>${x}</option>`).join("")}</select></td>
+    <td data-l="Blokada"><input type="checkbox" ${r[4]?"checked":""} data-we="${i}:4" aria-label="Blokada" style="min-height:24px;width:24px"></td><td><button class="sec" data-wd="${i}" aria-label="Usuń">✕</button></td></tr>`).join("")}</tbody></table></div>
+    <div class="bar" style="padding-top:12px"><button class="prim" data-a="addw">+ Nowy przycisk</button></div></div>`;
+  if(adminTab==="wykl"){const all=W.concat(L.wykl);const t=norm(q);const A=all.filter(w=>!t||norm(w.email+" "+(BY[w.id_szkoly]?.nazwa||"")).includes(t));
+    const lab={rezygnacja:"Rezygnacja",adres:"Adres nie działa",zlikwidowana:"Zlikwidowana",nie_dzwonic:"Nie dzwonić"};
+    body=`<div class="card"><div class="hd"><h2>Wykluczenia</h2><small>${all.length} wpisów · każda wysyłka i import przechodzi przez tę listę</small></div>
+    <div class="bar"><input type="search" id="wq" placeholder="Szukaj adresu lub szkoły…" value="${esc(q)}" aria-label="Szukaj"></div>
+    <div class="scroll"><table class="stack"><thead><tr><th>Adres</th><th>Szkoła</th><th>Rodzaj</th><th>Szczegóły</th></tr></thead><tbody>
+    ${A.slice(0,150).map(w=>`<tr><td data-l="Adres">${esc(w.email)}</td><td data-l="Szkoła">${w.id_szkoly&&BY[w.id_szkoly]?`<a href="#szkoly" data-open="${w.id_szkoly}">${esc(BY[w.id_szkoly].nazwa)}</a>`:"—"}</td><td data-l="Rodzaj">${chip(lab[w.rodzaj]||w.rodzaj,w.rodzaj==="adres"?"#8a8a8a":"#ED5E55")}</td><td data-l="Szczegóły">${esc(w.szczegoly||w.powod||"")}</td></tr>`).join("")}</tbody></table></div>
+    ${A.length>150?`<div class="empty">Pokazuję 150 z ${A.length}.</div>`:""}</div>`}
+  if(adminTab==="raport")body=`<div class="card"><div class="in">${RAP?RAP.split("\n").map(l=>l.startsWith("# ")?`<h2>${esc(l.slice(2))}</h2>`:l.startsWith("## ")?`<h3 style="margin-top:16px">${esc(l.slice(3))}</h3>`:l.startsWith("- ")?`<p style="margin:6px 0">• ${esc(l.slice(2))}</p>`:`<p class="mut">${esc(l)}</p>`).join(""):"Brak raportu."}</div></div>`;
+  return`<div class="tabs2">${tabs.map(([k,t])=>`<button class="${adminTab===k?"on":""}" data-at="${k}">${t}</button>`).join("")}</div>${body}
+  ${SB?"":`<p class="foot">Podgląd: zmiany zapisują się tylko w tej przeglądarce. <button class="sec" data-a="reset" style="min-height:32px">Wyczyść zmiany podglądu</button></p>`}`}
+
+// ====================================================== render i routing
+function render(){
+  if((V==="nadzor"||V==="admin")&&!isAdmin())V="dzis";
+  $("#nav").innerHTML=navHTML();
+  const keepQ=document.activeElement&&document.activeElement.id;
+  main.innerHTML=({dzis:vDzis,szkoly:vSzkoly,oferta:vOferta,zamowienia:vZam,katalog:vKatalog,nadzor:vNadzor,admin:vAdmin}[V]||vDzis)();
+  if(keepQ&&["q","ofq","wq"].includes(keepQ)){const i=$("#"+keepQ);if(i){i.focus();const n=i.value.length;i.setSelectionRange(n,n)}}
+}
+function route(){const h=location.hash.slice(1);if(h&&!h.includes("="))V=h;render()}
+addEventListener("hashchange",route);
+
+// ====================================================== akcje
+function wynik(i){const s=BY[sel],R=WYNIKI[i],nt=($("#nt")?.value||"").trim();
+  const p={_called:true,status:R[3]||s.status,termin:R[2]!=null?addD(TODAY,R[2]):null,krok:R[0]==="Oddzwonić"?"Oddzwonić":R[0].includes("ofert")?"Wysłać ofertę":R[0]==="Oferta wysłana"?"Follow-up oferty":s.krok};
+  if(R[4])p.blokada="Rezygnacja / RODO – nie dzwonić, nie wysyłać";
+  patch(s,p);addHist(s.id,{d:TODAY,kanal:"Telefon",kier:"wychodzący",kto:U,t:R[0],n:nt});L.calls.push({u:U,d:TODAY,r:R[0],id:s.id});
+  if(R[4]){const w_={id_szkoly:s.id,email:s.email,rodzaj:"rezygnacja",szczegoly:"Prośba telefoniczna ("+fD(TODAY)+")"};L.wykl.push(w_);if(SB)SB.from("wykluczenia").insert(w_).then(dbErr)}save();
+  toast(R[0]+(p.termin?" · kolejny kontakt "+fD(p.termin):" · szkoła zablokowana"));
+  if(V==="dzis"){const d=dzis(U);const nx=d.term.concat(d.q).find(x=>x.id!==s.id);sel=nx?nx.id:null}
+  render()}
+function zapiszOferte(nr,s,net,status,lines){if(!SB)return;SB.from("oferty").insert({numer:nr,szkola_id:s.id,opiekun:U,rabat:OF.rab,netto:net,status,wazna_do:addD(TODAY,30)}).select().single().then(r=>{dbErr(r);if(!r.data)return;const o=L.oferty.find(x=>x.nr===nr);if(o)o.dbid=r.data.id;
+  SB.from("oferty_pozycje").insert(lines.map(l=>({oferta_id:r.data.id,produkt_id:(P.find(p=>p.kod===l.k&&p.wariant===l.w)||{}).id??null,opis:l.k+(l.w?" "+l.w:""),ilosc:l.q,cena:l.c}))).then(dbErr)})}
+function ofDodaj(k,w,q){const p=P.find(x=>x.kod===k&&(w===undefined||x.wariant===w))||P.find(x=>x.kod===k);if(p)OF.lines.push({k:p.kod,w:p.wariant,c:p.cena,q:q||1})}
+function ofPDF(){const s=BY[OF.id],sum=OF.lines.reduce((a,l)=>a+l.q*l.c,0),net=sum*(1-OF.rab/100),over=OF.rab>me().limit;
+  const nr=`EBLE/${TODAY.slice(0,4)}/${String(101+L.oferty.length).padStart(3,"0")}${SB?"-"+U[0]:""}`;
+  const pos=OF.lines.map(l=>{const p=P.find(x=>x.kod===l.k&&x.wariant===l.w)||{};return{...l,n:p.nazwa}});
+  if(over){L.oferty.push({nr,id:s.id,u:U,net,akc:true,d:TODAY});zapiszOferte(nr,s,net,"Do akceptacji",pos);addHist(s.id,{d:TODAY,kanal:"Oferta",kier:"wychodzący",kto:U,t:`Oferta ${nr} – do akceptacji (rabat ${OF.rab}%)`});save();toast("Oferta wysłana do akceptacji admina");render();return}
+  const txt=`Dzień dobry,\n\nw nawiązaniu do rozmowy przesyłam ofertę ${nr}:\n${pos.map(l=>`– ${l.q}× ${l.k}${l.w?" "+l.w:""} (${l.n}) – ${zl(l.c)} netto/szt.`).join("\n")}\n${OF.rab?`Rabat: ${OF.rab}%\n`:""}Razem: ${zl(net)} netto (${zl(net*1.23)} brutto). Oferta ważna 30 dni.\n\nZ pozdrowieniami\n${U}\nEBLE – eble.edu.pl`;
+  $("#sheet").className="sheet pdf";$("#sheet").innerHTML=`<div class="ph"><div><div style="font:700 26px 'Inter Tight'">EBLE<span style="color:#ED5E55">.</span></div><small>eble.edu.pl</small></div><div style="text-align:right"><b>Oferta nr ${esc(nr)}</b><br><small>z dnia ${fD(TODAY)}.${TODAY.slice(0,4)} · ważna 30 dni</small></div></div>
+  <p><b>Dla:</b> ${esc(s.nazwa)}<br><small>${esc(s.adres||s.miasto||"")} · ${esc(s.email||"")}</small></p>
+  <table><thead><tr><th>Produkt</th><th class="num">Ilość</th><th class="num">Cena netto</th><th class="num">Wartość</th></tr></thead><tbody>${pos.map(l=>`<tr><td>${esc(l.k+(l.w?" "+l.w:""))}<br><small>${esc(l.n||"")}</small></td><td class="num">${l.q}</td><td class="num">${zl(l.c)}</td><td class="num">${zl(l.q*l.c)}</td></tr>`).join("")}</tbody></table>
+  <p style="text-align:right;margin-top:14px">${OF.rab?`Rabat ${OF.rab}%: −${zl(sum-net)}<br>`:""}<b style="font-size:20px">Razem netto: ${zl(net)}</b><br>brutto (23%): ${zl(net*1.23)}</p>
+  <p><small>Przygotował: ${esc(U)} · karty katalogowe w załączniku</small></p>
+  <div class="line" style="justify-content:flex-end"><button class="sec" data-m="close">Zamknij</button><button class="sec" data-m="copy">Kopiuj treść maila</button><button class="prim" data-m="save">Zapisz w historii</button></div>`;
+  $("#modal").classList.add("on");$("#modal")._of={nr,net,txt}}
+
+document.querySelector(".who").addEventListener("click",e=>{if(e.target.closest("[data-out]")){SB&&SB.auth.signOut();return}const u=e.target.closest("button")?.dataset.u;if(!u||SB)return;U=u;sel=null;OF={id:null,lines:[],rab:0};
+  document.querySelectorAll(".who button").forEach(b=>b.classList.toggle("on",b.dataset.u===u));toast("Widok jako "+u+(isAdmin()?" (admin)":" (handlowiec)"));render()});
+
+main.addEventListener("click",e=>{const t=e.target;
+  const r=t.closest(".row");if(r){sel=+r.dataset.id;render();return}
+  const op=t.closest("[data-open]");if(op){e.preventDefault();sel=+op.dataset.open;location.hash="szkoly";V="szkoly";render();return}
+  const rb=t.closest("[data-r]");if(rb){wynik(+rb.dataset.r);return}
+  const pz=t.closest("[data-przydziel]");if(pz){const u=pz.dataset.przydziel;bulkOpiekun(filtered(),u).then(n=>{toast(`Przydzielono ${n} szkół do: ${u}`);render()});return}
+  const pw=t.closest("[data-pw]");if(pw){const[w,u]=pw.dataset.pw.split("|");bulkOpiekun(S.filter(s=>s.woj===w),u).then(n=>{toast(`${w}: ${n} szkół → ${u}`);render()});return}
+  const at=t.closest("[data-at]");if(at){adminTab=at.dataset.at;q="";render();return}
+  const ld=t.closest("[data-ld]");if(ld){OF.lines.splice(+ld.dataset.ld,1);render();return}
+  const ak=t.closest("[data-akc]");if(ak){const o=L.oferty.find(x=>x.nr===ak.dataset.akc);o.akc=false;save();if(SB)SB.from("oferty").update({status:"Wysłana"}).eq("id",o.dbid).then(dbErr);toast("Zaakceptowano "+o.nr);render();return}
+  const wd=t.closest("[data-wd]");if(wd){const w_=WYNIKI[+wd.dataset.wd];if(SB&&w_[5])SB.from("wyniki_rozmow").update({aktywny:false}).eq("id",w_[5]).then(dbErr);WYNIKI.splice(+wd.dataset.wd,1);L.wyniki=WYNIKI;save();render();return}
+  const of=t.closest("[data-of]");if(of){OF.id=+of.dataset.of;$("#ofres").innerHTML="";if(!OF.lines.length){const d=dobor(BY[OF.id].kpo);if(d)Object.entries(d.it).forEach(([k,q])=>ofDodaj(k,"Basic",q))}render();return}
+  const a=t.closest("[data-a]")?.dataset.a;if(!a)return;const s=BY[sel];
+  if(a==="close"){sel=null;render()}
+  if(a==="zapisz"){const p={status:$("#eSt").value,prio:$("#ePr").value||null,krok:$("#eKr").value.trim()||null,termin:$("#eTe").value||null,notatki:$("#eNo").value.trim()||null};
+    if($("#eOp")&&$("#eOp").value!==s.opiekun){addHist(s.id,{d:TODAY,kanal:"CRM",kier:"",kto:U,t:`Przydział: ${s.opiekun} → ${$("#eOp").value}`});p.opiekun=$("#eOp").value}
+    patch(s,p);toast("Zapisano");render()}
+  if(a==="rodo"){$("#sheet").className="sheet";$("#sheet").innerHTML=`<h2>Usunąć dane kontaktowe?</h2><p>${esc(s.nazwa)}: e-mail, dyrektor i notatki zostaną usunięte, adres trafi na listę wykluczeń z dzisiejszą datą, a szkoła dostanie blokadę telefonów i maili. Tego nie da się cofnąć w wersji na serwerze.</p><div class="line" style="justify-content:flex-end"><button class="sec" data-m="close">Anuluj</button><button class="prim" data-m="rodo">Usuń i zablokuj</button></div>`;$("#modal").classList.add("on")}
+  if(a==="oferta"||a==="ofdobor"){OF={id:s.id,lines:[],rab:0};if(a==="ofdobor"){const d=dobor(s.kpo);Object.entries(d.it).forEach(([k,q])=>ofDodaj(k,"Basic",q))}location.hash="oferta"}
+  if(a==="addl"){const p=P.find(x=>x.cena!=null&&x.aktywny!==false);if(p)OF.lines.push({k:p.kod,w:p.wariant,c:p.cena,q:1});render()}
+  if(a==="ofpdf")ofPDF();
+  if(a==="addp"){const np={kod:"NOWY",nazwa:"Nowy produkt",wariant:"v"+Date.now()%10000,cena:null,aktywny:true};P.push(np);L.prod=P;save();if(SB)SB.from("produkty").insert({kod:np.kod,nazwa:np.nazwa,wariant:np.wariant,aktywny:true}).select().single().then(r=>{dbErr(r);if(r.data)np.id=r.data.id});render()}
+  if(a==="addu"&&SB){const n=$("#nu").value.trim(),em=($("#nue")?.value||"").trim().toLowerCase();if(!n||!em.includes("@"))return toast("Podaj imię i e-mail");SB.from("zaproszenia").insert({email:em,imie:n,rola:"handlowiec",limit_rabatu:15}).then(r=>{dbErr(r);if(!r.error)toast(`Dodano ${n}. Niech wejdzie na adres CRM i zaloguje się adresem ${em}.`)});return}
+  if(a==="addu"){const n=$("#nu").value.trim();if(!n||USERS.some(u=>u.imie===n))return toast("Podaj nowe imię");USERS.push({imie:n,rola:"handlowiec",limit:15});UCOL[n]=UCOL[n]||"#1f8a4c";L.users=USERS;save();render()}
+  if(a==="addw"){const nw=["Nowy wynik","#2f6fd1",3,null,0];if(SB)SB.from("wyniki_rozmow").insert({nazwa:nw[0],kolor:nw[1],dni_do_kontaktu:3,kolejnosc:WYNIKI.length+1}).select().single().then(r=>{dbErr(r);if(r.data)nw[5]=r.data.id});WYNIKI.push(nw);L.wyniki=WYNIKI;save();render()}
+  if(a==="reset"){try{localStorage.removeItem(KEY)}catch(e){}location.reload()}
+});
+main.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.classList.contains("row")){sel=+e.target.dataset.id;render()}});
+let tq;main.addEventListener("input",e=>{const t=e.target;
+  if(t.id==="q"||t.id==="wq"){q=t.value;clearTimeout(tq);tq=setTimeout(render,120)}
+  if(t.id==="ofq"){const v=norm(t.value).trim();clearTimeout(tq);tq=setTimeout(()=>{const w=v.split(/\s+/).filter(Boolean);const A=w.length?S.filter(s=>w.every(x=>s._q.includes(x))).slice(0,8):[];
+    $("#ofres").innerHTML=A.map(s=>`<div class="row" style="cursor:pointer" data-of="${s.id}"><div><div class="n">${esc(s.nazwa)}</div><div class="m">${esc(s.miasto||"")} · ${esc(s.email||"")}</div></div><div class="r">${s.kpo?"KPO "+s.kpo:""}</div></div>`).join("")},120)}
+});
+main.addEventListener("change",e=>{const t=e.target;
+  if(t.dataset.f){F[t.dataset.f]=t.value;render()}
+  else if(t.id==="rab"){OF.rab=Math.max(0,Math.min(60,+t.value||0));render()}
+  else if(t.dataset.lp!=null){const p=P.filter(p=>p.aktywny!==false&&p.cena!=null)[+t.value];Object.assign(OF.lines[+t.dataset.lp],{k:p.kod,w:p.wariant,c:p.cena});render()}
+  else if(t.dataset.lq!=null){OF.lines[+t.dataset.lq].q=Math.max(1,+t.value||1);render()}
+  else if(t.dataset.zs!=null){const z_=Z[+t.dataset.zs];z_.status=t.value;L.zam[t.dataset.zs]=t.value;save();if(SB)SB.from("zamowienia").update({status:t.value}).eq("id",z_.id).then(dbErr);toast("Status zamówienia: "+t.value)}
+  else if(t.dataset.pe){const[i,k]=t.dataset.pe.split(":");P[i][k]=k==="aktywny"?t.checked:["cena","cena_h","koszt"].includes(k)?(t.value===""?null:+t.value):(t.value.trim()||null);L.prod=P;save();if(SB){const p_=P[i];if(k==="koszt")SB.from("produkty_koszty").upsert({produkt_id:p_.id,koszt_metalbox:p_.koszt}).then(dbErr);else SB.from("produkty").update({[k==="cena_h"?"cena_handlowca":k]:p_[k]}).eq("id",p_.id).then(dbErr)}toast("Katalog zapisany")}
+  else if(t.dataset.ue){const[i,k]=t.dataset.ue.split(":");USERS[i][k]=k==="limit"?+t.value:t.value;L.users=USERS;save();if(SB)SB.from("profile").update(k==="limit"?{limit_rabatu:+t.value}:{rola:t.value}).eq("id",USERS[i].id).then(dbErr);render()}
+  else if(t.dataset.we){const[i,k]=t.dataset.we.split(":");WYNIKI[i][k]=k==="4"?(t.checked?1:0):k==="2"?(t.value===""?null:+t.value):(t.value||null);L.wyniki=WYNIKI;save();if(SB&&WYNIKI[i][5]){const c={0:"nazwa",1:"kolor",2:"dni_do_kontaktu",3:"nowy_status",4:"blokada"}[k];SB.from("wyniki_rozmow").update({[c]:k==="4"?!!WYNIKI[i][4]:WYNIKI[i][k]}).eq("id",WYNIKI[i][5]).then(dbErr)}}
+  else if(t.id==="lim"){L.limit=Math.max(1,+t.value||40);save();render()}
+});
+$("#modal").addEventListener("click",e=>{const m=e.target.closest("[data-m]")?.dataset.m;if(e.target.id==="modal"||m==="close"){$("#modal").classList.remove("on");return}
+  const s=BY[sel]||BY[OF.id];
+  if(m==="copy"){navigator.clipboard.writeText($("#modal")._of.txt).then(()=>toast("Skopiowano – wklej w Outlooku lub Thunderbirdzie"),()=>toast("Przeglądarka zablokowała schowek"))}
+  if(m==="save"){const{nr,net}=$("#modal")._of;const sc=BY[OF.id];L.oferty.push({nr,id:sc.id,u:U,net,d:TODAY});zapiszOferte(nr,sc,net,"Wysłana",OF.lines);addHist(sc.id,{d:TODAY,kanal:"Oferta",kier:"wychodzący",kto:U,t:`Oferta ${nr} na ${zl(net)} netto`});
+    patch(sc,{status:"Oferta wysłana",termin:addD(TODAY,5),krok:"Follow-up oferty "+nr,wartosc:net});$("#modal").classList.remove("on");toast("Oferta zapisana · follow-up za 5 dni");OF={id:null,lines:[],rab:0};render()}
+  if(m==="rodo"){const w_={id_szkoly:s.id,email:s.email,rodzaj:"rezygnacja",szczegoly:"Żądanie usunięcia danych ("+fD(TODAY)+")"};L.wykl.push(w_);if(SB)SB.from("wykluczenia").insert(w_).then(dbErr);
+    addHist(s.id,{d:TODAY,kanal:"CRM",kier:"",kto:U,t:"RODO: dane kontaktowe usunięte, blokada"});patch(s,{email:"",dyrektor:null,notatki:null,blokada:"Rezygnacja / RODO – nie dzwonić, nie wysyłać",status:"Nie wysyłać (rezygnacja)"});
+    $("#modal").classList.remove("on");toast("Dane usunięte, szkoła zablokowana");render()}
+});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")$("#modal").classList.remove("on")});
+load();
+}
+</script>
+</body>
+</html>
