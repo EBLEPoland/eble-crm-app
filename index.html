@@ -144,8 +144,8 @@ function loginScreen(msg){$("#nav").innerHTML="";$(".who").innerHTML="";$("#tag"
   main.innerHTML=`<div class="load card in" style="text-align:left"><h2>Zaloguj się do EBLE CRM</h2><p class="mut">Wpisz służbowy e-mail. Wyślemy link logowania – kliknij go na tym samym urządzeniu. Bez haseł.</p>
   <form id="lf" class="line"><input type="email" id="le" required placeholder="imie.nazwisko@eble.edu.pl" autocomplete="email" aria-label="E-mail"><button class="prim">Wyślij link</button></form><p id="lm" class="mut">${esc(msg||"")}</p></div>`;
   $("#lf").onsubmit=async e=>{e.preventDefault();const em=$("#le").value.trim();$("#lm").textContent="Wysyłam…";
-    const {error}=await SB.auth.signInWithOtp({email:em,options:{emailRedirectTo:location.origin+location.pathname}});
-    $("#lm").textContent=error?"Nie udało się: "+error.message:"Sprawdź skrzynkę "+em+" i kliknij link (ważny 1 godzinę)."}}
+    const {error}=await SB.auth.signInWithOtp({email:em,options:{shouldCreateUser:false,emailRedirectTo:location.origin+location.pathname}});
+    $("#lm").textContent=error?(/signup|not allowed|not found/i.test(error.message)?"Ten adres nie ma dostępu do CRM. Poproś administratora o zaproszenie.":"Nie udało się: "+error.message):"Sprawdź skrzynkę "+em+" i kliknij link (ważny 1 godzinę)."}}
 async function startSB(){
   await loadScript("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js");
   SB=supabase.createClient(CFG.url,CFG.key);
@@ -374,7 +374,7 @@ function vNadzor(){
   <p class="foot" style="padding:0 16px 12px">Maile info@ liczone do Macieja. Maile Rafała pochodzą z bazy startowej (do 26.11).</p></div></div>`}
 
 function vAdmin(){
-  const tabs=[["przydzial","Przydział szkół"],["ludzie","Użytkownicy"],["wyniki","Wyniki rozmów"],["wykl","Wykluczenia"],["raport","Raport importu"]];
+  const tabs=[["przydzial","Przydział szkół"],["ludzie","Użytkownicy"],["wyniki","Wyniki rozmów"],["wykl","Wykluczenia"],["kopia","Kopia zapasowa"],["raport","Raport importu"]];
   let body="";
   if(adminTab==="przydzial"){const W_=[...new Set(S.map(s=>s.woj).filter(Boolean))].sort();
     body=`<div class="card"><div class="hd"><h2>Przydział szkół wg województw</h2><small>kliknij, aby przypisać całe województwo</small></div>
@@ -387,7 +387,7 @@ function vAdmin(){
     <td data-l="Limit"><input type="number" value="${u.limit}" data-ue="${i}:limit" aria-label="Limit rabatu" style="text-align:right;max-width:110px"></td><td class="num" data-l="Szkół">${S.filter(s=>s.opiekun===u.imie).length.toLocaleString("pl-PL")}</td></tr>`).join("")}</tbody></table></div>
     <div class="bar" style="padding-top:12px"><input id="nu" placeholder="Imię nowego handlowca" aria-label="Imię">${SB?`<input id="nue" type="email" placeholder="jego e-mail służbowy" aria-label="E-mail">`:""}<button class="prim" data-a="addu">+ Dodaj handlowca</button></div>
     <div class="bar"><label class="line">Dzienny cel rozmów na osobę <input type="number" id="lim" value="${L.limit||40}" style="width:100px"></label></div>
-    <p class="foot" style="padding:0 16px 12px">${SB?"Nowa osoba loguje się linkiem z maila na adres, który tu wpiszesz. Bez haseł.":"W wersji na serwerze każdy loguje się linkiem z maila, bez haseł."}</p></div>`;
+    <p class="foot" style="padding:0 16px 12px">${SB?"Po dodaniu osoby trzeba jeszcze wysłać jej zaproszenie: Supabase → Authentication → Users → Add user → Send invitation (albo poproś Claude). Rejestracja dla obcych jest wyłączona.":"W wersji na serwerze każdy loguje się linkiem z maila, bez haseł."}</p></div>`;
   if(adminTab==="wyniki")body=`<div class="card"><div class="hd"><h2>Przyciski wyników rozmowy</h2><small>nazwa · kolor · za ile dni kolejny kontakt · nowy status</small></div><div class="scroll"><table class="stack"><thead><tr><th>Nazwa</th><th>Kolor</th><th class="num">Dni</th><th>Nowy status</th><th>Blokada RODO</th><th></th></tr></thead><tbody>
     ${WYNIKI.map((r,i)=>`<tr><td data-l="Nazwa"><input value="${esc(r[0])}" data-we="${i}:0" aria-label="Nazwa"></td><td data-l="Kolor"><input type="color" value="${esc(r[1])}" data-we="${i}:1" aria-label="Kolor" style="width:60px;padding:2px"></td>
     <td data-l="Dni"><input type="number" value="${r[2]??""}" data-we="${i}:2" aria-label="Dni" style="text-align:right;max-width:90px"></td>
@@ -401,6 +401,10 @@ function vAdmin(){
     <div class="scroll"><table class="stack"><thead><tr><th>Adres</th><th>Szkoła</th><th>Rodzaj</th><th>Szczegóły</th></tr></thead><tbody>
     ${A.slice(0,150).map(w=>`<tr><td data-l="Adres">${esc(w.email)}</td><td data-l="Szkoła">${w.id_szkoly&&BY[w.id_szkoly]?`<a href="#szkoly" data-open="${w.id_szkoly}">${esc(BY[w.id_szkoly].nazwa)}</a>`:"—"}</td><td data-l="Rodzaj">${chip(lab[w.rodzaj]||w.rodzaj,w.rodzaj==="adres"?"#8a8a8a":"#ED5E55")}</td><td data-l="Szczegóły">${esc(w.szczegoly||w.powod||"")}</td></tr>`).join("")}</tbody></table></div>
     ${A.length>150?`<div class="empty">Pokazuję 150 z ${A.length}.</div>`:""}</div>`}
+  if(adminTab==="kopia"){let last="";try{last=localStorage.getItem("eble-eksport")||""}catch(e){}
+    body=`<div class="card"><div class="in"><h2>Kopia zapasowa do Excela</h2><p>Jeden plik .xlsx z arkuszami: szkoły, historia kontaktów, zamówienia, oferty, produkty, wykluczenia. Rób raz w tygodniu i trzymaj na dysku firmowym.</p>
+    <p class="mut">${last?"Ostatni eksport na tym komputerze: "+esc(last):"Na tym komputerze nie było jeszcze eksportu."}</p>
+    <div class="line"><button class="prim" data-a="eksport">Pobierz kopię (.xlsx)</button><span class="mut" id="exp"></span></div></div></div>`}
   if(adminTab==="raport")body=`<div class="card"><div class="in">${RAP?RAP.split("\n").map(l=>l.startsWith("# ")?`<h2>${esc(l.slice(2))}</h2>`:l.startsWith("## ")?`<h3 style="margin-top:16px">${esc(l.slice(3))}</h3>`:l.startsWith("- ")?`<p style="margin:6px 0">• ${esc(l.slice(2))}</p>`:`<p class="mut">${esc(l)}</p>`).join(""):"Brak raportu."}</div></div>`;
   return`<div class="tabs2">${tabs.map(([k,t])=>`<button class="${adminTab===k?"on":""}" data-at="${k}">${t}</button>`).join("")}</div>${body}
   ${SB?"":`<p class="foot">Podgląd: zmiany zapisują się tylko w tej przeglądarce. <button class="sec" data-a="reset" style="min-height:32px">Wyczyść zmiany podglądu</button></p>`}`}
@@ -428,6 +432,17 @@ function wynik(i){const s=BY[sel],R=WYNIKI[i],nt=($("#nt")?.value||"").trim();
   render()}
 function zapiszOferte(nr,s,net,status,lines){if(!SB)return;SB.from("oferty").insert({numer:nr,szkola_id:s.id,opiekun:U,rabat:OF.rab,netto:net,status,wazna_do:addD(TODAY,30)}).select().single().then(r=>{dbErr(r);if(!r.data)return;const o=L.oferty.find(x=>x.nr===nr);if(o)o.dbid=r.data.id;
   SB.from("oferty_pozycje").insert(lines.map(l=>({oferta_id:r.data.id,produkt_id:(P.find(p=>p.kod===l.k&&p.wariant===l.w)||{}).id??null,opis:l.k+(l.w?" "+l.w:""),ilosc:l.q,cena:l.c}))).then(dbErr)})}
+async function eksport(){const st=t=>{const e=$("#exp");if(e)e.textContent=t};st("Pobieram bibliotekę…");
+  if(!window.XLSX)await loadScript("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
+  let H=[];if(SB){for(let i=0;;i+=1000){const r=await SB.from("historia").select("*").order("id").range(i,i+999);if(r.error)throw r.error;H=H.concat(r.data);st("Historia: "+H.length+" wpisów…");if(r.data.length<1000)break}}
+  else if(HIST){for(const id in HIST)for(const h of HIST[id])H.push({szkola_id:+id,data:h[0],kanal:h[1],kierunek:h[2],kto:h[3],temat:TEM[h[4]],email:h[5],wynik:h[6]});for(const id in L.hist)for(const h of L.hist[id])H.push({szkola_id:+id,data:h.d,kanal:h.kanal,kierunek:h.kier,kto:h.kto,temat:h.t,notatka:h.n})}
+  st("Tworzę plik…");const wb=XLSX.utils.book_new();const add=(n,rows)=>XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows.length?rows:[{brak:"brak danych"}]),n);
+  const KK=typeof KS!=="undefined"?KS:Object.keys(S[0]||{}).filter(k=>k[0]!=="_");
+  add("Szkoly",S.map(s=>{const o={};KK.forEach(k=>o[k]=s[k]);return o}));add("Historia",H);
+  add("Zamowienia",Z.map(z=>{const{_i,...o}=z;return o}));add("Oferty",L.oferty.map(o=>({numer:o.nr,szkola_id:o.id,szkola:BY[o.id]?.nazwa||"",opiekun:o.u,netto:o.net,data:o.d,do_akceptacji:!!o.akc})));
+  add("Produkty",P.map(p=>({...p})));add("Wykluczenia",W.concat(L.wykl));
+  XLSX.writeFile(wb,`EBLE_CRM_kopia_${TODAY}.xlsx`);const t=new Date().toLocaleString("pl-PL");try{localStorage.setItem("eble-eksport",t)}catch(e){}
+  st("Gotowe: "+S.length+" szkół, "+H.length+" wpisów historii.");toast("Kopia zapisana w Pobranych")}
 function ofDodaj(k,w,q){const p=P.find(x=>x.kod===k&&(w===undefined||x.wariant===w))||P.find(x=>x.kod===k);if(p)OF.lines.push({k:p.kod,w:p.wariant,c:p.cena,q:q||1})}
 function ofPDF(){const s=BY[OF.id],sum=OF.lines.reduce((a,l)=>a+l.q*l.c,0),net=sum*(1-OF.rab/100),over=OF.rab>me().limit;
   const nr=`EBLE/${TODAY.slice(0,4)}/${String(101+L.oferty.length).padStart(3,"0")}${SB?"-"+U[0]:""}`;
@@ -466,9 +481,10 @@ main.addEventListener("click",e=>{const t=e.target;
   if(a==="addl"){const p=P.find(x=>x.cena!=null&&x.aktywny!==false);if(p)OF.lines.push({k:p.kod,w:p.wariant,c:p.cena,q:1});render()}
   if(a==="ofpdf")ofPDF();
   if(a==="addp"){const np={kod:"NOWY",nazwa:"Nowy produkt",wariant:"v"+Date.now()%10000,cena:null,aktywny:true};P.push(np);L.prod=P;save();if(SB)SB.from("produkty").insert({kod:np.kod,nazwa:np.nazwa,wariant:np.wariant,aktywny:true}).select().single().then(r=>{dbErr(r);if(r.data)np.id=r.data.id});render()}
-  if(a==="addu"&&SB){const n=$("#nu").value.trim(),em=($("#nue")?.value||"").trim().toLowerCase();if(!n||!em.includes("@"))return toast("Podaj imię i e-mail");SB.from("zaproszenia").insert({email:em,imie:n,rola:"handlowiec",limit_rabatu:15}).then(r=>{dbErr(r);if(!r.error)toast(`Dodano ${n}. Niech wejdzie na adres CRM i zaloguje się adresem ${em}.`)});return}
+  if(a==="addu"&&SB){const n=$("#nu").value.trim(),em=($("#nue")?.value||"").trim().toLowerCase();if(!n||!em.includes("@"))return toast("Podaj imię i e-mail");SB.from("zaproszenia").insert({email:em,imie:n,rola:"handlowiec",limit_rabatu:15}).then(r=>{dbErr(r);if(!r.error)toast(`Dodano ${n} do listy dostępu. Teraz wyślij zaproszenie na ${em} w Supabase (Authentication → Users).`)});return}
   if(a==="addu"){const n=$("#nu").value.trim();if(!n||USERS.some(u=>u.imie===n))return toast("Podaj nowe imię");USERS.push({imie:n,rola:"handlowiec",limit:15});UCOL[n]=UCOL[n]||"#1f8a4c";L.users=USERS;save();render()}
   if(a==="addw"){const nw=["Nowy wynik","#2f6fd1",3,null,0];if(SB)SB.from("wyniki_rozmow").insert({nazwa:nw[0],kolor:nw[1],dni_do_kontaktu:3,kolejnosc:WYNIKI.length+1}).select().single().then(r=>{dbErr(r);if(r.data)nw[5]=r.data.id});WYNIKI.push(nw);L.wyniki=WYNIKI;save();render()}
+  if(a==="eksport"){eksport().catch(e=>{console.error(e);toast("Eksport nie udał się: "+e.message)});return}
   if(a==="reset"){try{localStorage.removeItem(KEY)}catch(e){}location.reload()}
 });
 main.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.classList.contains("row")){sel=+e.target.dataset.id;render()}});
