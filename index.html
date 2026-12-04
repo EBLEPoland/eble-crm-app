@@ -132,7 +132,7 @@ try{Object.assign(L,JSON.parse(localStorage.getItem(KEY)||"{}"))}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(L))}catch(e){toast("Nie udało się zapisać zmian w przeglądarce")}};
 let USERS=L.users||[{imie:"Maciej",rola:"admin",limit:100},{imie:"Rafał",rola:"handlowiec",limit:15}];
 let WYNIKI=L.wyniki||[["Nie odebrano","#8a8a8a",1,null,0],["Oddzwonić","#b97700",2,"Do kontaktu",0],["Zainteresowani – wysłać ofertę","#2f6fd1",1,"Do kontaktu",0],["Oferta wysłana","#7a4bc4",5,"Oferta wysłana",0],["Zamówienie","#1f8a4c",14,"Zamówienie",0],["Mają już szafki","#6b6a63",180,"Nie zainteresowany",0],["Brak budżetu","#a0522d",120,"Przegrana",0],["Nie zainteresowani","#555555",180,"Nie zainteresowany",0],["Prośba o usunięcie (RODO)","#ED5E55",null,"Nie wysyłać (rezygnacja)",1]];
-let U="Maciej";const me=()=>USERS.find(u=>u.imie===U)||USERS[0];const isAdmin=()=>me().rola==="admin";
+let U="Maciej";const me=()=>USERS.find(u=>u.imie===U)||USERS[0];const isAdmin=()=>typeof ME!=="undefined"&&ME?ME.rola==="admin":me().rola==="admin";
 
 // ====================================================== dane
 let S=[],BY={},HIST=null,TEM=[],Z=[],P=[],W=[],RAP="";
@@ -157,6 +157,8 @@ async function startSB(){
   if(!prof){main.innerHTML=`<div class="load"><h2>Brak dostępu</h2><p class="mut">Konto ${esc(session.user.email)} nie ma jeszcze roli w CRM. Poproś administratora o dodanie tego adresu.</p><button class="sec" id="wyl">Wyloguj</button></div>`;$("#wyl").onclick=()=>SB.auth.signOut();return}
   ME=prof;U=prof.imie;$("#tag").textContent=prof.rola;
   $(".who").innerHTML=`<span>${esc(U)}</span><button data-out="1">Wyloguj</button>`;
+  try{await SB.rpc("odswiez_rejestracje")}catch(e){}
+  if(prof.rola==="partner"){USERS=[{id:prof.id,imie:prof.imie,rola:"partner",limit:0}];return startPartner()}
   main.innerHTML=`<div class="load"><h2>Ładuję bazę szkół…</h2><div class="t"><span id="lp" style="width:35%"></span></div><div class="mut" id="lt">Pobieram dane z serwera</div></div>`;
   if(location.hash.includes("access_token")||location.hash.includes("error"))history.replaceState(null,"",location.pathname+"#dzis");
   const[rows,pr,wy,za,pd,wk,of,te]=await Promise.all([q(SB.rpc("szkoly_wszystkie")),q(SB.from("profile").select("*").order("imie")),
@@ -165,12 +167,13 @@ async function startSB(){
     q(SB.from("historia").select("szkola_id,data,kto,temat").eq("kanal","Telefon").gte("data",addD(TODAY,-30)).limit(5000))]);
   let koszt={};if(prof.rola==="admin"){const k=await q(SB.from("produkty_koszty").select("*"));k.forEach(x=>koszt[x.produkt_id]=x.koszt_metalbox)}
   S=rows.map(r=>{const o={};KS.forEach((k,i)=>o[k]=r[i]);o._called=!!o.ostatni_telefon;return o});
-  USERS=pr.map(x=>({id:x.id,imie:x.imie,rola:x.rola,limit:+x.limit_rabatu}));
+  USERS=pr.map(x=>({id:x.id,imie:x.imie,rola:x.rola,limit:+x.limit_rabatu,partner_id:x.partner_id}));
   WYNIKI=wy.map(w=>[w.nazwa,w.kolor,w.dni_do_kontaktu,w.nowy_status,w.blokada?1:0,w.id]);
   Z=za.map((z,i)=>({...z,netto:z.netto==null?null:+z.netto,_i:i}));P=pd.map(x=>({...x,cena:x.cena==null?null:+x.cena,cena_h:x.cena_handlowca==null?null:+x.cena_handlowca,koszt:koszt[x.id]??null}));W=wk;
   L={zm:{},hist:{},calls:te.map(t=>({u:t.kto,d:t.data,r:t.temat,id:t.szkola_id})),prod:null,users:null,wyniki:null,
      oferty:of.map(o=>({nr:o.numer,id:o.szkola_id,u:o.opiekun,net:+o.netto,akc:o.status==="Do akceptacji",d:(o.utworzono||"").slice(0,10),dbid:o.id})),zam:{},wykl:[],limit:L.limit||40};
   for(const s of S){BY[s.id]=s;s._q=norm([s.nazwa,s.miasto,s.tel,s.email,s.dyrektor,s.powiat,s.rspo].join(" "))}
+  try{await loadAktywne();if(prof.rola==="admin")await loadPartnerData()}catch(e){console.error(e)}
   READY=true;route();SB.rpc("maile_wg_osoby").then(r=>{MAILE=r.data||{};if(V==="nadzor")render()});
 }
 async function bulkOpiekun(list,u){const ids=list.filter(s=>s.opiekun!==u).map(s=>s.id);list.forEach(s=>s.opiekun=u);
@@ -231,8 +234,9 @@ function dzis(u){
 let V="dzis",sel=null,q="",F={woj:"",op:"",st:"",gr:"",kpo:""},adminTab="przydzial",nadzorTab="aktywnosc";
 let OF={id:null,lines:[],rab:0};
 
-function navHTML(){const d=dzis(U);const tabs=[["dzis","Na dziś",d.term.length+d.q.length],["szkoly","Szkoły"],["oferta","Oferta"],["zamowienia","Zamówienia"],["katalog","Katalog"]];
-  if(isAdmin())tabs.push(["nadzor","Nadzór"],["admin","Admin"]);
+function navHTML(){if(isPartner())return[["p_rej","Rejestracje",PREJ.filter(r=>aktywnaRej(r)&&dniDo(r.ochrona_do)<=14).length||null],["p_zam","Zamówienia"],["p_cen","Cennik"]].map(([v,t,c])=>`<a href="#${v}" class="${V===v?"on":""}">${t}${c!=null?`<span class="cnt">${c}</span>`:""}</a>`).join("");
+  const d=dzis(U);const tabs=[["dzis","Na dziś",d.term.length+d.q.length],["szkoly","Szkoły"],["oferta","Oferta"],["zamowienia","Zamówienia"],["katalog","Katalog"]];
+  if(isAdmin())tabs.push(["partnerzy","Partnerzy",PREJ.filter(r=>r.status==="Zgłoszony").length||null],["nadzor","Nadzór"],["admin","Admin"]);
   return tabs.map(([v,t,c])=>`<a href="#${v}" class="${V===v?"on":""}">${t}${c!=null?`<span class="cnt">${c}</span>`:""}</a>`).join("")}
 
 const row=s=>`<div class="row ${sel===s.id?"sel":""}" tabindex="0" data-id="${s.id}">
@@ -250,6 +254,7 @@ function karta(){
   <h2 style="font-size:21px;margin-top:6px">${esc(s.nazwa)}</h2>
   <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">${chip(s.status)}${s.prio?chip("Priorytet "+s.prio,"#181B16"):""}${chip("Opiekun: "+(s.opiekun||"brak"),UCOL[s.opiekun]||"#888")}${s.klient&&s.status!=="Klient"?chip("Klient EBLE","#1f8a4c"):""}</div>
   ${s.blokada?`<div class="ban">⛔ ${esc(s.blokada)}</div>`:""}
+  ${AKTYWNE[s.id]?`<div class="ctx" style="background:light-dark(#e7f1fb,#1c2a3d)">🤝 <b>Projekt partnera ${esc(AKTYWNE[s.id].nr)}</b> (${esc(AKTYWNE[s.id].partner)}), ochrona do ${fD(AKTYWNE[s.id].ochrona_do)}. Tylko cena katalogowa – bez rabatu i bez mailingu ofertowego.</div>`:""}
   ${s.kontekst?`<div class="ctx"><b>Przed telefonem:</b> ${esc(s.kontekst)}</div>`:""}
   <div style="margin:12px 0">${s.blokada?"":tels.map(t=>`<a class="tel" href="tel:${esc(t.replace(/\D/g,""))}">📞 ${esc(t)}</a>`).join("")}</div>
   <dl class="kv"><dt>Dyrektor / osoba</dt><dd>${esc(s.dyrektor||"—")}</dd>
@@ -270,7 +275,7 @@ function karta(){
    <div style="display:grid;gap:8px;margin-top:8px">
    <div class="line"><select id="eSt" aria-label="Status">${STATUSY.map(x=>`<option ${x===s.status?"selected":""}>${x}</option>`).join("")}</select>
    <select id="ePr" aria-label="Priorytet"><option value="">bez priorytetu</option>${["A","B","C"].map(x=>`<option ${x===s.prio?"selected":""}>${x}</option>`).join("")}</select>
-   ${isAdmin()?`<select id="eOp" aria-label="Opiekun">${USERS.map(u=>`<option ${u.imie===s.opiekun?"selected":""}>${esc(u.imie)}</option>`).join("")}</select>`:""}</div>
+   ${isAdmin()?`<select id="eOp" aria-label="Opiekun">${STAFF().map(u=>`<option ${u.imie===s.opiekun?"selected":""}>${esc(u.imie)}</option>`).join("")}</select>`:""}</div>
    <div class="line"><input id="eKr" placeholder="Następny krok" value="${esc(s.krok||"")}" aria-label="Następny krok"><input id="eTe" type="date" value="${esc(s.termin||"")}" aria-label="Termin"></div>
    <textarea id="eNo" placeholder="Notatki" aria-label="Notatki">${esc(s.notatki||"")}</textarea>
    <div class="line"><button class="prim" data-a="zapisz">Zapisz</button>${isAdmin()&&!s.blokada?`<button class="sec" data-a="rodo">RODO: usuń dane i zablokuj</button>`:""}</div></div></details>
@@ -283,7 +288,8 @@ function karta(){
 
 function vDzis(){const{term,q,left}=dzis(U);const done=callsToday(U).length;
   const grp=(arr,k)=>{const a=arr.filter(s=>s.grupa===k);return a.length?`<div class="grp"><span class="dot" style="background:${GRUPY[k][1]}"></span>${GRUPY[k][0]} (${a.length})</div>${a.map(row).join("")}`:""};
-  return`<div class="split"><div class="card"><div class="hd"><h2>Na dziś · ${esc(U)}</h2><small>wykonane dziś: ${done} · cel ${L.limit||40}</small></div>
+  const zgl=isAdmin()?PREJ.filter(r=>r.status==="Zgłoszony").length:0,kon=isAdmin()?PREJ.filter(r=>aktywnaRej(r)&&dniDo(r.ochrona_do)<=14).length:0;
+  return`${zgl||kon?`<div class="warn" style="margin:0 0 12px"><a href="#partnerzy"><b>Partner:</b> ${zgl?`${zgl} rejestracji do decyzji (odpowiedź w 24 h)`:""}${zgl&&kon?" · ":""}${kon?`${kon} z ochroną kończącą się w 14 dni`:""}</a></div>`:""}<div class="split"><div class="card"><div class="hd"><h2>Na dziś · ${esc(U)}</h2><small>wykonane dziś: ${done} · cel ${L.limit||40}</small></div>
   ${term.length?`<div class="grp"><span class="dot" style="background:#ED5E55"></span>Terminy na dziś i zaległe (${term.length})</div>${term.map(row).join("")}`:""}
   ${["hot","klient","kpo","kpo2"].map(k=>grp(q,k)).join("")}
   ${!term.length&&!q.length?`<div class="empty">${left?"Brak szkół w kolejce dla tej osoby.":"Dzienny cel zrobiony – dobra robota!"}</div>`:""}
@@ -297,12 +303,12 @@ function vSzkoly(){const A=filtered();const W_=[...new Set(S.map(s=>s.woj).filte
   <div class="bar"><input type="search" id="q" placeholder="Szukaj: nazwa, miasto, telefon, e-mail, dyrektor, RSPO…" value="${esc(q)}" aria-label="Szukaj"></div>
   <div class="bar">
    <select data-f="woj" aria-label="Województwo"><option value="">Wszystkie województwa</option>${W_.map(w=>`<option ${F.woj===w?"selected":""}>${esc(w)}</option>`).join("")}</select>
-   <select data-f="op" aria-label="Opiekun"><option value="">Każdy opiekun</option>${USERS.map(u=>`<option ${F.op===u.imie?"selected":""}>${esc(u.imie)}</option>`).join("")}</select>
+   <select data-f="op" aria-label="Opiekun"><option value="">Każdy opiekun</option>${STAFF().map(u=>`<option ${F.op===u.imie?"selected":""}>${esc(u.imie)}</option>`).join("")}</select>
    <select data-f="st" aria-label="Status"><option value="">Każdy status</option>${STATUSY.map(x=>`<option ${F.st===x?"selected":""}>${x}</option>`).join("")}</select>
    <select data-f="gr" aria-label="Grupa"><option value="">Każda grupa</option>${Object.entries(GRUPY).map(([k,v])=>`<option value="${k}" ${F.gr===k?"selected":""}>${v[0]}</option>`).join("")}<option value="blok" ${F.gr==="blok"?"selected":""}>Zablokowane (RODO)</option></select>
    <select data-f="kpo" aria-label="KPO"><option value="">KPO – dowolnie</option>${[1,40,100,200].map(k=>`<option value="${k}" ${+F.kpo===k?"selected":""}>KPO ≥ ${k} szt.</option>`).join("")}</select>
   </div>
-  ${isAdmin()&&A.length&&A.length<S.length?`<div class="warn line" style="margin:0 16px 12px">Przydziel ${A.length.toLocaleString("pl-PL")} wyników do: ${USERS.map(u=>`<button class="sec" data-przydziel="${esc(u.imie)}">${esc(u.imie)}</button>`).join("")}</div>`:""}
+  ${isAdmin()&&A.length&&A.length<S.length?`<div class="warn line" style="margin:0 16px 12px">Przydziel ${A.length.toLocaleString("pl-PL")} wyników do: ${STAFF().map(u=>`<button class="sec" data-przydziel="${esc(u.imie)}">${esc(u.imie)}</button>`).join("")}</div>`:""}
   ${sorted.slice(0,100).map(row).join("")||`<div class="empty">Brak wyników.</div>`}
   ${A.length>100?`<div class="empty">Pokazuję 100 pierwszych${q?"":" (posortowane wg sprzętu KPO)"} – zawęź wyszukiwanie.</div>`:""}
   </div>${karta()}</div>`}
@@ -320,9 +326,10 @@ function vOferta(){const s=BY[OF.id];const lim=me().limit;
   <td><button class="sec" data-ld="${i}" aria-label="Usuń pozycję" style="min-height:40px">✕</button></td></tr>`).join("")||`<tr><td colspan="5" class="empty">Dodaj pozycję albo otwórz kartę szkoły i kliknij „Zrób ofertę z tego doboru”.</td></tr>`}</tbody></table></div>
   <div class="bar" style="padding-top:12px"><button class="sec" data-a="addl">+ Dodaj pozycję</button>
   <label style="display:flex;align-items:center;gap:8px;margin-left:auto">Rabat % <input type="number" id="rab" min="0" max="60" value="${OF.rab}" style="width:90px"></label></div>
+  ${s&&AKTYWNE[s.id]?`<div class="warn">🤝 Szkoła chroniona rejestracją partnera ${esc(AKTYWNE[s.id].nr)} do ${fD(AKTYWNE[s.id].ochrona_do)} – oferta tylko w cenie katalogowej${OF.rab>0?". Ustaw rabat 0%.":"."}</div>`:""}
   ${over?`<div class="warn">Rabat ${OF.rab}% jest ponad Twój limit (${lim}%). Oferta trafi do akceptacji admina.</div>`:""}
   <div class="tot"><span class="mut">Przed rabatem ${zl(sum)}</span><span>Razem netto <span class="big">${zl(net)}</span></span><span class="mut">brutto ${zl(net*1.23)}</span></div>
-  <div class="bar"><button class="prim" data-a="ofpdf" ${!s||!OF.lines.length||s.blokada?"disabled":""}>${over?"Wyślij do akceptacji":"Podgląd oferty PDF"}</button></div></div>
+  <div class="bar"><button class="prim" data-a="ofpdf" ${!s||!OF.lines.length||s.blokada||(AKTYWNE[s.id]&&OF.rab>0)?"disabled":""}>${over?"Wyślij do akceptacji":"Podgląd oferty PDF"}</button></div></div>
   ${L.oferty.length?`<div class="card" style="margin-top:16px"><div class="hd"><h2>Ostatnie oferty</h2></div><div class="scroll"><table class="stack"><thead><tr><th>Numer</th><th>Szkoła</th><th>Kto</th><th class="num">Netto</th><th>Status</th></tr></thead><tbody>
   ${L.oferty.slice().reverse().filter(o=>isAdmin()||o.u===U).slice(0,20).map(o=>`<tr><td data-l="Numer">${esc(o.nr)}</td><td data-l="Szkoła">${esc(BY[o.id]?.nazwa||"")}</td><td data-l="Kto">${esc(o.u)}</td><td class="num" data-l="Netto">${zl(o.net)}</td><td data-l="Status">${o.akc?`${chip("Do akceptacji","#b97700")} ${isAdmin()?`<button class="ok" data-akc="${esc(o.nr)}" style="min-height:32px">Akceptuj</button>`:""}`:chip("Wysłana","#7a4bc4")}</td></tr>`).join("")}</tbody></table></div></div>`:""}`}
 
@@ -348,7 +355,7 @@ function vKatalog(){const ad=isAdmin();
   ${ad?`<div class="bar" style="padding-top:12px"><button class="prim" data-a="addp">+ Nowy produkt</button><span class="mut" style="align-self:center">Zmiany zapisują się od razu. Koszt Metalbox widzi tylko admin.</span></div>`:""}</div>`}
 
 function vNadzor(){
-  const ppl=USERS.map(u=>u.imie);const days=[...Array(7)].map((_,i)=>addD(TODAY,i-6));
+  const ppl=STAFF().map(u=>u.imie);const days=[...Array(7)].map((_,i)=>addD(TODAY,i-6));
   const calls=d=>ppl.map(u=>L.calls.filter(c=>c.u===u&&c.d===d).length);
   const dmax=Math.max(1,...days.flatMap(calls));
   const pipe=["Mail wysłany","Do kontaktu","Oferta wysłana","Negocjacje","Zamówienie","Klient"];
@@ -378,14 +385,16 @@ function vAdmin(){
   let body="";
   if(adminTab==="przydzial"){const W_=[...new Set(S.map(s=>s.woj).filter(Boolean))].sort();
     body=`<div class="card"><div class="hd"><h2>Przydział szkół wg województw</h2><small>kliknij, aby przypisać całe województwo</small></div>
-    <div class="scroll"><table class="stack"><thead><tr><th>Województwo</th>${USERS.map(u=>`<th class="num">${esc(u.imie)}</th>`).join("")}<th>Przypisz wszystkie do</th></tr></thead><tbody>
-    ${W_.map(w=>`<tr><td data-l="Województwo">${esc(w)}</td>${USERS.map(u=>`<td class="num" data-l="${esc(u.imie)}">${S.filter(s=>s.woj===w&&s.opiekun===u.imie).length.toLocaleString("pl-PL")}</td>`).join("")}
-    <td data-l="Przypisz">${USERS.map(u=>`<button class="sec" style="min-height:34px;margin:2px" data-pw="${esc(w)}|${esc(u.imie)}">${esc(u.imie)}</button>`).join("")}</td></tr>`).join("")}</tbody></table></div>
+    <div class="scroll"><table class="stack"><thead><tr><th>Województwo</th>${STAFF().map(u=>`<th class="num">${esc(u.imie)}</th>`).join("")}<th>Przypisz wszystkie do</th></tr></thead><tbody>
+    ${W_.map(w=>`<tr><td data-l="Województwo">${esc(w)}</td>${STAFF().map(u=>`<td class="num" data-l="${esc(u.imie)}">${S.filter(s=>s.woj===w&&s.opiekun===u.imie).length.toLocaleString("pl-PL")}</td>`).join("")}
+    <td data-l="Przypisz">${STAFF().map(u=>`<button class="sec" style="min-height:34px;margin:2px" data-pw="${esc(w)}|${esc(u.imie)}">${esc(u.imie)}</button>`).join("")}</td></tr>`).join("")}</tbody></table></div>
     <p class="foot" style="padding:0 16px 12px">Dokładniejszy przydział (powiat, typ szkoły, KPO): zakładka Szkoły → filtry → „Przydziel wyniki do…”. Każda zmiana opiekuna zapisuje się w historii (do prowizji).</p></div>`}
   if(adminTab==="ludzie")body=`<div class="card"><div class="hd"><h2>Użytkownicy</h2></div><div class="scroll"><table class="stack"><thead><tr><th>Imię</th><th>Rola</th><th class="num">Limit rabatu %</th><th class="num">Szkół</th></tr></thead><tbody>
-    ${USERS.map((u,i)=>`<tr><td data-l="Imię">${esc(u.imie)}${u.imie===U?' <span class="mut">(Ty)</span>':''}</td><td data-l="Rola"><select data-ue="${i}:rola" aria-label="Rola" ${u.imie===U?'disabled title="Nie możesz zmienić własnej roli"':''}>${["admin","handlowiec"].map(r=>`<option ${r===u.rola?"selected":""}>${r}</option>`).join("")}</select></td>
+    ${USERS.map((u,i)=>`<tr><td data-l="Imię">${esc(u.imie)}${u.imie===U?' <span class="mut">(Ty)</span>':''}</td><td data-l="Rola"><select data-ue="${i}:rola" aria-label="Rola" ${u.imie===U?'disabled title="Nie możesz zmienić własnej roli"':''}>${["admin","handlowiec","partner"].map(r=>`<option ${r===u.rola?"selected":""}>${r}</option>`).join("")}</select>${u.rola==="partner"&&u.partner_id?`<div class="mut">${esc(pNazwa(u.partner_id))}</div>`:""}</td>
     <td data-l="Limit"><input type="number" value="${u.limit}" data-ue="${i}:limit" aria-label="Limit rabatu" style="text-align:right;max-width:110px"></td><td class="num" data-l="Szkół">${S.filter(s=>s.opiekun===u.imie).length.toLocaleString("pl-PL")}</td></tr>`).join("")}</tbody></table></div>
-    <div class="bar" style="padding-top:12px"><input id="nu" placeholder="Imię nowego handlowca" aria-label="Imię">${SB?`<input id="nue" type="email" placeholder="jego e-mail służbowy" aria-label="E-mail">`:""}<button class="prim" data-a="addu">+ Dodaj handlowca</button></div>
+    <div class="bar" style="padding-top:12px"><input id="nu" placeholder="Imię i nazwisko" aria-label="Imię">${SB?`<input id="nue" type="email" placeholder="e-mail" aria-label="E-mail">
+    <select id="nur" aria-label="Rola"><option value="handlowiec">handlowiec</option><option value="partner">partner</option></select>
+    <select id="nup" aria-label="Firma partnera"><option value="">(dla partnera) wybierz firmę</option>${PARTNERZY.map(x=>`<option value="${x.id}">${esc(x.nazwa)}</option>`).join("")}</select>`:""}<button class="prim" data-a="addu">+ Dodaj osobę</button></div>
     <div class="bar"><label class="line">Dzienny cel rozmów na osobę <input type="number" id="lim" value="${L.limit||40}" style="width:100px"></label></div>
     <p class="foot" style="padding:0 16px 12px">${SB?"Po dodaniu osoby trzeba jeszcze wysłać jej zaproszenie: Supabase → Authentication → Users → Add user → Send invitation (albo poproś Claude). Rejestracja dla obcych jest wyłączona.":"W wersji na serwerze każdy loguje się linkiem z maila, bez haseł."}</p></div>`;
   if(adminTab==="wyniki")body=`<div class="card"><div class="hd"><h2>Przyciski wyników rozmowy</h2><small>nazwa · kolor · za ile dni kolejny kontakt · nowy status</small></div><div class="scroll"><table class="stack"><thead><tr><th>Nazwa</th><th>Kolor</th><th class="num">Dni</th><th>Nowy status</th><th>Blokada RODO</th><th></th></tr></thead><tbody>
@@ -409,12 +418,164 @@ function vAdmin(){
   return`<div class="tabs2">${tabs.map(([k,t])=>`<button class="${adminTab===k?"on":""}" data-at="${k}">${t}</button>`).join("")}</div>${body}
   ${SB?"":`<p class="foot">Podgląd: zmiany zapisują się tylko w tej przeglądarce. <button class="sec" data-a="reset" style="min-height:32px">Wyczyść zmiany podglądu</button></p>`}`}
 
+
+// ====================================================== moduł Partner
+let PREJ=[],PZAM=[],PCEN=[],PARTNERZY=[],AKTYWNE={},partnerTab="rej",PFILTR="Zgłoszony",RF=null,ZF=null;
+const isPartner=()=>!!ME&&ME.rola==="partner";
+const STAFF=()=>USERS.filter(u=>u.rola!=="partner");
+const RCOL={"Zgłoszony":"#b97700","Potwierdzony":"#1f8a4c","Przedłużony":"#2f6fd1","Odrzucony":"#ED5E55","Zamówiony":"#7a4bc4","Przegrany":"#a0522d","Wygasły":"#555"};
+const ZPST=["Do potwierdzenia","Potwierdzone","Zamówione w Metalbox","Wysłane","Dostarczone","Zafakturowane","Zapłacone","Anulowane"];
+const MODELE=["KRAFT16","KRAFT20","SCANDI30","SCANDI36"],WARIANTY=["Basic","Smart","Smart + Panel"];
+const WOJ=["dolnośląskie","kujawsko-pomorskie","lubelskie","lubuskie","łódzkie","małopolskie","mazowieckie","opolskie","podkarpackie","podlaskie","pomorskie","śląskie","świętokrzyskie","warmińsko-mazurskie","wielkopolskie","zachodniopomorskie"];
+const POWODY=["Klient EBLE (24 mies.)","Aktywna rozmowa EBLE (6 mies.)","Zarejestrowany przez innego partnera","Inny"];
+const sumSzt=a=>(a||[]).reduce((t,x)=>t+(+x.ilosc||0),0);
+const flagi=n=>n>20?chip("zaplanować produkcję (>20 szt.)","#ED5E55"):n>=10?chip("wycena indywidualna (≥10 szt.)","#b97700"):"";
+const pozTxt=a=>(a||[]).map(x=>`${x.ilosc}× ${x.model}${x.wariant?" "+x.wariant:""}`).join(", ");
+const dniDo=d=>d?Math.round((new Date(d+"T12:00")-new Date(TODAY+"T12:00"))/864e5):null;
+const aktywnaRej=r=>["Potwierdzony","Przedłużony"].includes(r.status)&&r.ochrona_do>=TODAY;
+const sugPowod=t=>/zamówienie/.test(t)?POWODY[0]:/kontakt/.test(t)?POWODY[1]:/innego partnera/.test(t)?POWODY[2]:POWODY[3];
+const pNazwa=id=>(PARTNERZY.find(x=>x.id===id)||{}).nazwa||"";
+
+async function loadPartnerData(){
+  const q=pr=>pr.then(r=>{if(r.error)throw r.error;return r.data});
+  const[rj,rp,zp,zpp,cn,pt]=await Promise.all([q(SB.from("rejestracje_partnera").select("*").order("id",{ascending:false})),q(SB.from("rejestracje_pozycje").select("*")),
+    q(SB.from("zamowienia_partnera").select("*").order("id",{ascending:false})),q(SB.from("zamowienia_partnera_pozycje").select("*")),
+    q(SB.from("cennik_partnerski").select("*").order("kolejnosc")),q(SB.from("partnerzy").select("*").order("id"))]);
+  PREJ=rj.map(r=>({...r,poz:rp.filter(x=>x.rejestracja_id===r.id)}));
+  PZAM=zp.map(z=>({...z,wartosc_netto:+z.wartosc_netto,transport_netto:+z.transport_netto,poz:zpp.filter(x=>x.zamowienie_id===z.id)}));
+  PCEN=cn.map(c=>({...c,cena_do5:+c.cena_do5,cena_od6:+c.cena_od6}));PARTNERZY=pt}
+async function loadAktywne(){const r=await SB.rpc("rejestracje_aktywne");AKTYWNE={};(r.data||[]).forEach(a=>AKTYWNE[a.szkola_id]=a)}
+async function odswiezPartner(){try{await loadPartnerData();if(!isPartner())await loadAktywne()}catch(e){dbErr({error:e})}render()}
+async function startPartner(){main.innerHTML=`<div class="load"><h2>Ładuję…</h2></div>`;
+  try{await loadPartnerData()}catch(e){main.innerHTML=`<div class="load"><h2>Nie udało się wczytać danych</h2><p class="mut">${esc(e.message)}</p></div>`;return}
+  const h=location.hash.slice(1);V=/^p_/.test(h)?h:"p_rej";history.replaceState(null,"",location.pathname+"#"+V);READY=true;render()}
+
+function tabRej(list,adm){if(!list.length)return`<div class="empty">Brak rejestracji.</div>`;
+  return`<div class="scroll"><table class="stack"><thead><tr><th>Nr REJ</th><th>Zgłoszono</th>${adm?"<th>Partner</th>":""}<th>Szkoła</th><th>Pozycje</th><th>Status</th>${adm?"<th>Decyzja</th>":""}</tr></thead><tbody>
+  ${list.map(r=>{const n=sumSzt(r.poz),d=dniDo(r.ochrona_do),sk=r.szkola_id&&BY[r.szkola_id];
+  return`<tr><td data-l="Nr REJ">${r.nr?`<b>${esc(r.nr)}</b>`:'<span class="mut">oczekuje</span>'}</td><td data-l="Zgłoszono" class="mono">${fD(r.data_zgloszenia)}</td>
+  ${adm?`<td data-l="Partner">${esc(pNazwa(r.partner_id))}${r.firma_sieci?`<div class="mut">sieć: ${esc(r.firma_sieci)}</div>`:""}</td>`:""}
+  <td data-l="Szkoła">${esc(r.nazwa_szkoly)}<div class="mut">${esc([r.miejscowosc,r.wojewodztwo,r.nip?"NIP "+r.nip:"",r.osoba_kontaktowa].filter(Boolean).join(" · "))}</div>
+  ${!adm&&r.firma_sieci?`<div class="mut">przez: ${esc(r.firma_sieci)}</div>`:""}${adm?(sk?`<div><a href="#szkoly" data-open="${sk.id}">✓ ${esc(sk.nazwa)}</a></div>`:'<div class="mut">nie dopasowano w bazie</div>'):""}</td>
+  <td data-l="Pozycje">${esc(pozTxt(r.poz))} <span class="mut">(${n} szt.)</span><div>${flagi(n)}</div>${r.tryb?`<div class="mut">${esc(r.tryb)}${r.postepowanie?" · "+esc(r.postepowanie):""}${r.termin_decyzji?" · decyzja "+fD(r.termin_decyzji):""}</div>`:""}${r.uwagi?`<div class="mut">${esc(r.uwagi)}</div>`:""}</td>
+  <td data-l="Status">${chip(r.status,RCOL[r.status])}${r.powod_odmowy?`<div class="mut">${esc(r.powod_odmowy)}</div>`:""}${r.ochrona_do&&aktywnaRej(r)?`<div class="${d<=14?"":"mut"}">ochrona do ${fD(r.ochrona_do)}${d<=14?` (zostało ${d} dni)`:""}</div>`:""}</td>
+  ${adm?`<td data-l="Decyzja">${decyzjaHTML(r)}</td>`:""}</tr>`}).join("")}</tbody></table></div>`}
+
+function decyzjaHTML(r){const neg=/^Odrzucić/.test(r.sugestia||"");
+  let h=r.sugestia?`<div style="font-size:13px;margin-bottom:6px;${neg?"color:#c0392b;font-weight:600":""}">${neg?"⚠ ":"✓ "}${esc(r.sugestia)}</div>`:"";
+  if(r.status==="Zgłoszony")h+=`<div class="line"><button class="ok" data-rd="${r.id}:potwierdz" style="min-height:36px">Potwierdź</button>
+    <select data-rpow="${r.id}" aria-label="Powód odmowy" style="min-height:36px;flex:1 1 150px">${POWODY.map(x=>`<option ${neg&&sugPowod(r.sugestia)===x?"selected":""}>${x}</option>`).join("")}</select>
+    <button class="sec" data-rd="${r.id}:odrzuc" style="min-height:36px">Odrzuć</button></div>
+    <input data-rszk="${r.id}" placeholder="Przypisz szkołę z bazy: nazwa, miasto…" aria-label="Przypisz szkołę" style="min-height:36px;width:100%;margin-top:6px"><div data-rszkres="${r.id}"></div>`;
+  if(r.status==="Potwierdzony"&&!r.przedluzono)h+=`<button class="sec" data-rd="${r.id}:przedluz" style="min-height:36px">Przedłuż +60 dni</button> `;
+  if(["Potwierdzony","Przedłużony"].includes(r.status))h+=`<button class="sec" data-rd="${r.id}:przegrany" style="min-height:36px">Przegrany</button>`;
+  return h}
+
+function tabZam(list,adm){if(!list.length)return`<div class="empty">Brak zamówień.</div>`;
+  return`<div class="scroll"><table class="stack"><thead><tr><th>Nr</th><th>Data</th><th>Rejestracja</th>${adm?"<th>Partner</th>":""}<th>Odbiorca</th><th>Pozycje</th><th class="num">Netto</th><th>Płatność</th><th>Status</th></tr></thead><tbody>
+  ${list.map(z=>{const r=PREJ.find(x=>x.id===z.rejestracja_id)||{};return`<tr><td data-l="Nr"><b>${esc(z.nr)}</b></td><td data-l="Data" class="mono">${fD(z.data)}</td><td data-l="Rejestracja">${esc(r.nr||"")}</td>
+  ${adm?`<td data-l="Partner">${esc(pNazwa(z.partner_id))}</td>`:""}
+  <td data-l="Odbiorca">${esc(z.odbiorca_nazwa||"")}<div class="mut">${esc([z.adres_dostawy,z.osoba_dostawa,z.telefon_dostawa,z.godziny].filter(Boolean).join(" · "))}</div></td>
+  <td data-l="Pozycje">${z.poz.map(x=>`${x.ilosc}× ${esc(x.model)} ${esc(x.wariant)}${x.kolor&&x.kolor!=="standard"?" ("+esc(x.kolor)+")":""} – ${zl(+x.cena)}`).join("<br>")}${z.uwagi?`<div class="mut">${esc(z.uwagi)}</div>`:""}</td>
+  <td class="num" data-l="Netto">${zl(z.wartosc_netto)}<div class="mut">${z.transport==="dostawa"?"+ transport "+zl(z.transport_netto):"odbiór Olkusz"}</div></td>
+  <td data-l="Płatność">${esc(z.platnosc||"")}<div class="mut">termin ${fD(z.termin)}</div></td>
+  <td data-l="Status">${adm?`<select data-zps="${z.id}" aria-label="Status zamówienia partnera">${ZPST.map(x=>`<option ${x===z.status?"selected":""}>${x}</option>`).join("")}</select>`:chip(z.status,z.status==="Anulowane"?"#555":"#2f6fd1")}</td></tr>`}).join("")}</tbody></table></div>`}
+
+function vPRej(){const konczy=PREJ.filter(r=>aktywnaRej(r)&&dniDo(r.ochrona_do)<=14);
+  return`<div class="card"><div class="hd"><h2>Rejestracje projektów</h2><button class="prim" data-a="pnowarej">+ Nowa rejestracja</button></div>
+  <p class="mut" style="padding:0 16px">Każdą szkołę zgłoś przed wysłaniem oferty. EBLE odpowiada w ciągu 24 h. Ochrona trwa 90 dni od potwierdzenia, raz można ją przedłużyć o 60 dni.</p>
+  ${konczy.length?`<div class="warn">Kończy się ochrona: ${konczy.map(r=>`${esc(r.nr)} ${esc(r.nazwa_szkoly)} (zostało ${dniDo(r.ochrona_do)} dni)`).join("; ")}. Napisz do EBLE, jeśli potrzebujesz przedłużenia.</div>`:""}
+  ${tabRej(PREJ,false)}</div>`}
+function vPZam(){const ok=PREJ.some(aktywnaRej);
+  return`<div class="card"><div class="hd"><h2>Zamówienia</h2><button class="prim" data-a="pnowezam" ${ok?"":"disabled"}>+ Nowe zamówienie</button></div>
+  ${ok?"":`<p class="mut" style="padding:0 16px">Zamówienie składasz do potwierdzonej rejestracji (nr REJ). Najpierw zgłoś szkołę w zakładce Rejestracje.</p>`}${tabZam(PZAM,false)}</div>`}
+function vPCen(){return`<div class="card"><div class="hd"><h2>Cennik partnerski</h2><small>ceny netto za sztukę</small></div>
+  <div class="scroll"><table class="stack"><thead><tr><th>Model</th><th>Wariant</th><th class="num">do 5 szt.</th><th class="num">od 6 szt.</th></tr></thead><tbody>
+  ${PCEN.map(c=>`<tr><td data-l="Model">${esc(c.model)}</td><td data-l="Wariant">${esc(c.wariant)}</td><td class="num" data-l="do 5 szt.">${zl(c.cena_do5)}</td><td class="num" data-l="od 6 szt.">${zl(c.cena_od6)}</td></tr>`).join("")}</tbody></table></div>
+  <div class="in mut" style="font-size:14px">Próg liczony od łącznej liczby sztuk w jednym zamówieniu. Transport do szkoły 150 zł netto za szafkę albo odbiór własny w Olkuszu (0 zł). Standardowy termin realizacji do 30 dni.
+  Pierwsze 3 zamówienia na proformę, kolejne przelew 14 dni. Faktura na partnera; szkoła jest tylko odbiorcą. Demo: 1 szt. Smart + Panel za 60% ceny katalogowej.</div></div>`}
+
+function vPartnerzy(){if(!SB)return`<div class="card"><div class="empty">Moduł partnera działa w wersji na serwerze (eble-crm.netlify.app).</div></div>`;
+  const tabs=[["rej","Rejestracje"],["zam","Zamówienia partnera"],["firmy","Partnerzy"],["cennik","Cennik partnerski"]];let body="";
+  if(partnerTab==="rej"){const st=["Zgłoszony","Potwierdzony","Przedłużony","Zamówiony","Odrzucony","Przegrany","Wygasły",""];
+    body=`<div class="card"><div class="hd"><h2>Rejestracje partnerów</h2><button class="prim" data-a="pnowarej">+ Rejestracja w imieniu partnera</button></div>
+    <div class="bar">${st.map(x=>`<button class="${PFILTR===x?"prim":"sec"}" data-pf="${x}" style="min-height:36px">${x||"Wszystkie"} (${x?PREJ.filter(r=>r.status===x).length:PREJ.length})</button>`).join("")}</div>
+    ${tabRej(PREJ.filter(r=>!PFILTR||r.status===PFILTR),true)}
+    <p class="foot" style="padding:0 16px 12px">CRM sam sprawdza szkołę: zamówienie EBLE w 24 mies., telefon/oferta/odpowiedź w 6 mies., aktywna rejestracja innego partnera. Sam mailing nie blokuje. Decyzja należy do Ciebie.</p></div>`}
+  if(partnerTab==="zam")body=`<div class="card"><div class="hd"><h2>Zamówienia partnerów</h2><button class="prim" data-a="pnowezam" ${PREJ.some(aktywnaRej)?"":"disabled"}>+ Zamówienie w imieniu partnera</button></div>${tabZam(PZAM,true)}</div>`;
+  if(partnerTab==="firmy")body=`<div class="card"><div class="hd"><h2>Partnerzy</h2><small>dane do faktury i kontaktu</small></div><div class="scroll"><table class="stack"><thead><tr><th>Firma</th><th>NIP</th><th>Adres</th><th>Osoba</th><th>E-mail</th><th>E-mail do faktur</th><th>Telefon</th><th>Aktywny</th></tr></thead><tbody>
+    ${PARTNERZY.map(x=>`<tr>${["nazwa","nip","adres","osoba","email","email_faktury","telefon"].map(f=>`<td data-l="${f}"><input value="${esc(x[f]||"")}" data-pe2="${x.id}:${f}" aria-label="${f}"></td>`).join("")}
+    <td data-l="Aktywny"><input type="checkbox" ${x.aktywny?"checked":""} data-pe2="${x.id}:aktywny" aria-label="Aktywny" style="min-height:24px;width:24px"></td></tr>`).join("")}</tbody></table></div>
+    <div class="bar" style="padding-top:12px"><button class="prim" data-a="addpartner">+ Nowy partner</button><span class="mut" style="align-self:center">Konto logowania dla partnera: Admin → Użytkownicy → rola „partner”.</span></div></div>`;
+  if(partnerTab==="cennik")body=`<div class="card"><div class="hd"><h2>Cennik partnerski</h2><small>widzi tylko admin i partner</small></div><div class="scroll"><table class="stack"><thead><tr><th>Model</th><th>Wariant</th><th class="num">do 5 szt.</th><th class="num">od 6 szt.</th><th>Aktywny</th></tr></thead><tbody>
+    ${PCEN.map(c=>`<tr><td data-l="Model">${esc(c.model)}</td><td data-l="Wariant">${esc(c.wariant)}</td>${["cena_do5","cena_od6"].map(f=>`<td data-l="${f}"><input type="number" step="0.01" value="${c[f]}" data-pc="${c.id}:${f}" aria-label="${f}" style="text-align:right;max-width:130px"></td>`).join("")}
+    <td data-l="Aktywny"><input type="checkbox" ${c.aktywny!==false?"checked":""} data-pc="${c.id}:aktywny" aria-label="Aktywny" style="min-height:24px;width:24px"></td></tr>`).join("")}</tbody></table></div></div>`;
+  return`<div class="tabs2">${tabs.map(([k,t])=>`<button class="${partnerTab===k?"on":""}" data-pt="${k}">${t}</button>`).join("")}</div>${body}`}
+
+function rfRead(){if(!$("#rf_nazwa"))return;const v=id=>($("#"+id)?.value||"").trim();
+  Object.assign(RF,{partner:v("rf_partner"),firma:v("rf_firma"),nazwa:v("rf_nazwa"),miasto:v("rf_miasto"),woj:v("rf_woj"),nip:v("rf_nip"),osoba:v("rf_osoba"),tryb:v("rf_tryb"),post:v("rf_post"),termin:v("rf_termin"),uwagi:v("rf_uwagi")});
+  RF.poz=RF.poz.map((x,i)=>({model:$(`[data-rfm="${i}"]`).value,wariant:$(`[data-rfw="${i}"]`).value,ilosc:Math.max(1,+$(`[data-rfq="${i}"]`).value||1)}))}
+function formRej(){RF=RF||{poz:[{model:"KRAFT20",wariant:"Smart",ilosc:1}]};const n=sumSzt(RF.poz),o=(a,cur)=>a.map(x=>`<option ${x===cur?"selected":""}>${x}</option>`).join("");
+  $("#sheet").className="sheet";$("#sheet").innerHTML=`<h2>Nowa rejestracja projektu</h2><p class="mut">Zgłoś szkołę przed wysłaniem oferty. Odpowiedź do 24 h.</p><div style="display:grid;gap:8px">
+  ${isAdmin()?`<select id="rf_partner" aria-label="Partner">${PARTNERZY.filter(x=>x.aktywny).map(x=>`<option value="${x.id}" ${String(x.id)===RF.partner?"selected":""}>${esc(x.nazwa)}</option>`).join("")}</select>`:""}
+  <input id="rf_firma" placeholder="Firma z Twojej sieci (integrator)" value="${esc(RF.firma||"")}" aria-label="Firma z sieci">
+  <input id="rf_nazwa" placeholder="Nazwa szkoły *" value="${esc(RF.nazwa||"")}" aria-label="Nazwa szkoły">
+  <div class="line"><input id="rf_miasto" placeholder="Miejscowość *" value="${esc(RF.miasto||"")}" aria-label="Miejscowość"><select id="rf_woj" aria-label="Województwo"><option value="">Województwo</option>${o(WOJ,RF.woj)}</select></div>
+  <div class="line"><input id="rf_nip" placeholder="NIP szkoły lub organu" value="${esc(RF.nip||"")}" aria-label="NIP"><input id="rf_osoba" placeholder="Osoba kontaktowa (opcjonalnie)" value="${esc(RF.osoba||"")}" aria-label="Osoba kontaktowa"></div>
+  <h3 style="font-size:16px;margin-top:6px">Produkty</h3>
+  ${RF.poz.map((x,i)=>`<div class="line"><select data-rfm="${i}" aria-label="Model">${o([...MODELE,"Inny"],x.model)}</select><select data-rfw="${i}" aria-label="Wariant">${o(WARIANTY,x.wariant)}</select>
+    <input type="number" min="1" value="${x.ilosc}" data-rfq="${i}" aria-label="Ilość" style="max-width:90px;flex:none"><button class="sec" data-rfd="${i}" aria-label="Usuń pozycję" style="min-height:40px">✕</button></div>`).join("")}
+  <div class="line"><button class="sec" data-m="rfadd">+ Pozycja</button><span>razem ${n} szt. ${flagi(n)}</span></div>
+  <div class="line"><select id="rf_tryb" aria-label="Tryb zakupu"><option value="">Tryb zakupu</option>${o(["zapytanie","przetarg","wolna ręka"],RF.tryb)}</select><input id="rf_post" placeholder="Link / nr postępowania" value="${esc(RF.post||"")}" aria-label="Postępowanie"></div>
+  <label class="mut line">Planowany termin decyzji <input type="date" id="rf_termin" value="${esc(RF.termin||"")}"></label>
+  <textarea id="rf_uwagi" placeholder="Uwagi" aria-label="Uwagi">${esc(RF.uwagi||"")}</textarea>
+  <div class="line" style="justify-content:flex-end"><button class="sec" data-m="close">Anuluj</button><button class="prim" data-m="rfsend">Zgłoś rejestrację</button></div></div>`;
+  $("#modal").classList.add("on")}
+async function rfSend(){rfRead();if(!RF.nazwa||!RF.miasto)return toast("Podaj nazwę szkoły i miejscowość");
+  const p={partner_id:RF.partner?+RF.partner:null,firma_sieci:RF.firma,nazwa_szkoly:RF.nazwa,miejscowosc:RF.miasto,wojewodztwo:RF.woj,nip:RF.nip,osoba_kontaktowa:RF.osoba,
+    tryb:RF.tryb,postepowanie:RF.post,termin_decyzji:RF.termin,uwagi:RF.uwagi,pozycje:RF.poz};
+  const r=await SB.rpc("zglos_rejestracje",{p});if(r.error)return dbErr(r);
+  $("#modal").classList.remove("on");RF=null;toast(isPartner()?"Zgłoszenie przyjęte – odpowiedź do 24 h":"Zgłoszono. "+r.data.sugestia);await odswiezPartner()}
+
+function zfRead(){if(!$("#zf_rej"))return;const v=id=>($("#"+id)?.value||"").trim();
+  Object.assign(ZF,{rej:+v("zf_rej"),odb:v("zf_odb"),adres:v("zf_adres"),osoba:v("zf_osoba"),tel:v("zf_tel"),godz:v("zf_godz"),termin:v("zf_termin"),uwagi:v("zf_uwagi"),
+    transport:document.querySelector('input[name="zf_tr"]:checked')?.value||"dostawa"});
+  ZF.poz=ZF.poz.map((x,i)=>({k:+$(`[data-zfk="${i}"]`).value,kolor:$(`[data-zfc="${i}"]`).value.trim()||"standard",ilosc:Math.max(1,+$(`[data-zfq="${i}"]`).value||1)}))}
+function formZam(){const akt=PREJ.filter(aktywnaRej);if(!akt.length)return toast("Brak aktywnej rejestracji");
+  ZF=ZF||{rej:akt[0].id,poz:[{k:(PCEN.find(c=>c.aktywny!==false)||{}).id,kolor:"standard",ilosc:1}],transport:"dostawa",termin:addD(TODAY,30)};
+  const r=PREJ.find(x=>x.id===ZF.rej)||akt[0],n=sumSzt(ZF.poz),cen=PCEN.filter(c=>c.aktywny!==false);
+  const lines=ZF.poz.map(x=>{const c=PCEN.find(y=>y.id===x.k)||cen[0];const cena=n>=6?c.cena_od6:c.cena_do5;return{...x,c,cena,w:cena*x.ilosc}});
+  const wart=lines.reduce((t,x)=>t+x.w,0),tr=ZF.transport==="dostawa"?150*n:0,prev=PZAM.filter(z=>z.partner_id===r.partner_id&&z.status!=="Anulowane").length;
+  $("#sheet").className="sheet";$("#sheet").innerHTML=`<h2>Nowe zamówienie</h2><div style="display:grid;gap:8px">
+  <label>Rejestracja <select id="zf_rej" aria-label="Rejestracja">${akt.map(x=>`<option value="${x.id}" ${x.id===r.id?"selected":""}>${esc(x.nr)} – ${esc(x.nazwa_szkoly)} (ochrona do ${fD(x.ochrona_do)})</option>`).join("")}</select></label>
+  <input id="zf_odb" placeholder="Odbiorca (szkoła)" value="${esc(ZF.odb??r.nazwa_szkoly)}" aria-label="Odbiorca">
+  <input id="zf_adres" placeholder="Adres dostawy" value="${esc(ZF.adres||"")}" aria-label="Adres dostawy">
+  <div class="line"><input id="zf_osoba" placeholder="Osoba przy dostawie" value="${esc(ZF.osoba||"")}" aria-label="Osoba przy dostawie"><input id="zf_tel" placeholder="Telefon przy dostawie" value="${esc(ZF.tel||"")}" aria-label="Telefon"></div>
+  <input id="zf_godz" placeholder="Godziny dostaw / wejście" value="${esc(ZF.godz||"")}" aria-label="Godziny dostaw">
+  <h3 style="font-size:16px;margin-top:6px">Pozycje</h3>
+  ${lines.map((x,i)=>`<div class="line"><select data-zfk="${i}" aria-label="Produkt" style="flex:2 1 220px">${cen.map(c=>`<option value="${c.id}" ${c.id===x.c.id?"selected":""}>${esc(c.model+" "+c.wariant)}</option>`).join("")}</select>
+    <input data-zfc="${i}" value="${esc(x.kolor)}" placeholder="kolor: standard / RAL…" aria-label="Kolor" style="flex:1 1 120px"><input type="number" min="1" value="${x.ilosc}" data-zfq="${i}" aria-label="Ilość" style="max-width:80px;flex:none">
+    <span class="num" style="min-width:150px">${zl(x.cena)} × ${x.ilosc} = <b>${zl(x.w)}</b></span><button class="sec" data-zfd="${i}" aria-label="Usuń pozycję" style="min-height:40px">✕</button></div>`).join("")}
+  <div class="line"><button class="sec" data-m="zfadd">+ Pozycja</button><span class="mut">${n} szt. → ceny ${n>=6?"od 6 szt.":"do 5 szt."} ${flagi(n)}</span></div>
+  <div class="line"><label><input type="radio" name="zf_tr" value="dostawa" ${ZF.transport==="dostawa"?"checked":""} style="min-height:auto"> Dostawa do szkoły (150 zł/szafkę)</label><label><input type="radio" name="zf_tr" value="odbiór" ${ZF.transport==="odbiór"?"checked":""} style="min-height:auto"> Odbiór własny Olkusz (0 zł)</label></div>
+  <label class="mut line">Oczekiwany termin <input type="date" id="zf_termin" value="${esc(ZF.termin||"")}"></label>
+  <textarea id="zf_uwagi" placeholder="Uwagi: wniesienie, termin z przetargu, kary umowne" aria-label="Uwagi">${esc(ZF.uwagi||"")}</textarea>
+  <div class="tot" style="padding:0"><span class="mut">towar ${zl(wart)} + transport ${zl(tr)}</span><span>Razem netto <span class="big">${zl(wart+tr)}</span></span></div>
+  <p class="mut" style="margin:0">Płatność: <b>${prev<3?"proforma (przedpłata)":"przelew 14 dni"}</b>${prev<3?` – zamówienie ${prev+1} z 3 na proformę`:""}. Faktura na partnera, szkoła tylko odbiorcą.</p>
+  <div class="line" style="justify-content:flex-end"><button class="sec" data-m="close">Anuluj</button><button class="prim" data-m="zfsend">Złóż zamówienie</button></div></div>`;
+  $("#modal").classList.add("on")}
+async function zfSend(){zfRead();const p={rejestracja_id:ZF.rej,odbiorca_nazwa:ZF.odb,adres_dostawy:ZF.adres,osoba_dostawa:ZF.osoba,telefon_dostawa:ZF.tel,godziny:ZF.godz,
+  transport:ZF.transport,termin:ZF.termin,uwagi:ZF.uwagi,pozycje:ZF.poz.map(x=>{const c=PCEN.find(y=>y.id===x.k);return{model:c.model,wariant:c.wariant,kolor:x.kolor,ilosc:x.ilosc}})};
+  const r=await SB.rpc("zloz_zamowienie",{p});if(r.error)return dbErr(r);
+  $("#modal").classList.remove("on");ZF=null;toast(`Zamówienie ${r.data.nr} złożone: ${zl(+r.data.wartosc_netto+ +r.data.transport)} netto, ${r.data.platnosc}`);await odswiezPartner()}
+
 // ====================================================== render i routing
 function render(){
-  if((V==="nadzor"||V==="admin")&&!isAdmin())V="dzis";
+  if(isPartner()){if(!["p_rej","p_zam","p_cen"].includes(V))V="p_rej"}
+  else{if(V.startsWith("p_"))V="dzis";if(["nadzor","admin","partnerzy"].includes(V)&&!isAdmin())V="dzis"}
   $("#nav").innerHTML=navHTML();
   const keepQ=document.activeElement&&document.activeElement.id;
-  main.innerHTML=({dzis:vDzis,szkoly:vSzkoly,oferta:vOferta,zamowienia:vZam,katalog:vKatalog,nadzor:vNadzor,admin:vAdmin}[V]||vDzis)();
+  main.innerHTML=({dzis:vDzis,szkoly:vSzkoly,oferta:vOferta,zamowienia:vZam,katalog:vKatalog,nadzor:vNadzor,admin:vAdmin,partnerzy:vPartnerzy,p_rej:vPRej,p_zam:vPZam,p_cen:vPCen}[V]||(isPartner()?vPRej:vDzis))();
   if(keepQ&&["q","ofq","wq"].includes(keepQ)){const i=$("#"+keepQ);if(i){i.focus();const n=i.value.length;i.setSelectionRange(n,n)}}
 }
 let READY=false;
@@ -471,7 +632,16 @@ main.addEventListener("click",e=>{const t=e.target;
   const ak=t.closest("[data-akc]");if(ak){const o=L.oferty.find(x=>x.nr===ak.dataset.akc);o.akc=false;save();if(SB)SB.from("oferty").update({status:"Wysłana"}).eq("id",o.dbid).then(dbErr);toast("Zaakceptowano "+o.nr);render();return}
   const wd=t.closest("[data-wd]");if(wd){const w_=WYNIKI[+wd.dataset.wd];if(SB&&w_[5])SB.from("wyniki_rozmow").update({aktywny:false}).eq("id",w_[5]).then(dbErr);WYNIKI.splice(+wd.dataset.wd,1);L.wyniki=WYNIKI;save();render();return}
   const of=t.closest("[data-of]");if(of){OF.id=+of.dataset.of;$("#ofres").innerHTML="";if(!OF.lines.length){const d=dobor(BY[OF.id].kpo);if(d)Object.entries(d.it).forEach(([k,q])=>ofDodaj(k,"Basic",q))}render();return}
+  const pt=t.closest("[data-pt]");if(pt){partnerTab=pt.dataset.pt;render();return}
+  const pf=t.closest("[data-pf]");if(pf){PFILTR=pf.dataset.pf;render();return}
+  const rd=t.closest("[data-rd]");if(rd){const[id,ak]=rd.dataset.rd.split(":");const pw=document.querySelector(`[data-rpow="${id}"]`)?.value;
+    rd.disabled=true;SB.rpc("decyzja_rejestracji",{p_id:+id,p_akcja:ak,p_powod:ak==="odrzuc"?pw:null,p_szkola:null}).then(async r=>{if(r.error){dbErr(r);rd.disabled=false;return}
+      toast({potwierdz:"Potwierdzono "+(r.data.nr||""),odrzuc:"Odrzucono",przedluz:"Przedłużono do "+fD(r.data.ochrona_do),przegrany:"Oznaczono jako przegrany"}[ak]||"Zapisano");await odswiezPartner()});return}
+  const rs=t.closest("[data-rszkset]");if(rs){const[id,sid]=rs.dataset.rszkset.split(":");SB.rpc("decyzja_rejestracji",{p_id:+id,p_akcja:"szkola",p_powod:null,p_szkola:+sid}).then(async r=>{if(r.error)return dbErr(r);toast("Przypisano szkołę – "+r.data.sugestia);await odswiezPartner()});return}
   const a=t.closest("[data-a]")?.dataset.a;if(!a)return;const s=BY[sel];
+  if(a==="pnowarej"){RF=null;formRej();return}
+  if(a==="pnowezam"){ZF=null;formZam();return}
+  if(a==="addpartner"){SB.from("partnerzy").insert({nazwa:"Nowy partner"}).then(async r=>{if(r.error)return dbErr(r);await odswiezPartner()});return}
   if(a==="close"){sel=null;render()}
   if(a==="zapisz"){const p={status:$("#eSt").value,prio:$("#ePr").value||null,krok:$("#eKr").value.trim()||null,termin:$("#eTe").value||null,notatki:$("#eNo").value.trim()||null};
     if($("#eOp")&&$("#eOp").value!==s.opiekun){addHist(s.id,{d:TODAY,kanal:"CRM",kier:"",kto:U,t:`Przydział: ${s.opiekun} → ${$("#eOp").value}`});p.opiekun=$("#eOp").value}
@@ -481,7 +651,7 @@ main.addEventListener("click",e=>{const t=e.target;
   if(a==="addl"){const p=P.find(x=>x.cena!=null&&x.aktywny!==false);if(p)OF.lines.push({k:p.kod,w:p.wariant,c:p.cena,q:1});render()}
   if(a==="ofpdf")ofPDF();
   if(a==="addp"){const np={kod:"NOWY",nazwa:"Nowy produkt",wariant:"v"+Date.now()%10000,cena:null,aktywny:true};P.push(np);L.prod=P;save();if(SB)SB.from("produkty").insert({kod:np.kod,nazwa:np.nazwa,wariant:np.wariant,aktywny:true}).select().single().then(r=>{dbErr(r);if(r.data)np.id=r.data.id});render()}
-  if(a==="addu"&&SB){const n=$("#nu").value.trim(),em=($("#nue")?.value||"").trim().toLowerCase();if(!n||!em.includes("@"))return toast("Podaj imię i e-mail");SB.from("zaproszenia").insert({email:em,imie:n,rola:"handlowiec",limit_rabatu:15}).then(r=>{dbErr(r);if(!r.error)toast(`Dodano ${n} do listy dostępu. Teraz wyślij zaproszenie na ${em} w Supabase (Authentication → Users).`)});return}
+  if(a==="addu"&&SB){const n=$("#nu").value.trim(),em=($("#nue")?.value||"").trim().toLowerCase();if(!n||!em.includes("@"))return toast("Podaj imię i e-mail");(($("#nur")?.value==="partner"&&!$("#nup")?.value)?Promise.resolve({error:{message:"Wybierz firmę partnera"}}):SB.from("zaproszenia").insert({email:em,imie:n,rola:$("#nur")?.value||"handlowiec",limit_rabatu:$("#nur")?.value==="partner"?0:15,partner_id:$("#nup")?.value?+$("#nup").value:null})).then(r=>{dbErr(r);if(!r.error)toast(`Dodano ${n} do listy dostępu. Teraz wyślij zaproszenie na ${em} w Supabase (Authentication → Users).`)});return}
   if(a==="addu"){const n=$("#nu").value.trim();if(!n||USERS.some(u=>u.imie===n))return toast("Podaj nowe imię");USERS.push({imie:n,rola:"handlowiec",limit:15});UCOL[n]=UCOL[n]||"#1f8a4c";L.users=USERS;save();render()}
   if(a==="addw"){const nw=["Nowy wynik","#2f6fd1",3,null,0];if(SB)SB.from("wyniki_rozmow").insert({nazwa:nw[0],kolor:nw[1],dni_do_kontaktu:3,kolejnosc:WYNIKI.length+1}).select().single().then(r=>{dbErr(r);if(r.data)nw[5]=r.data.id});WYNIKI.push(nw);L.wyniki=WYNIKI;save();render()}
   if(a==="eksport"){eksport().catch(e=>{console.error(e);toast("Eksport nie udał się: "+e.message)});return}
@@ -490,6 +660,8 @@ main.addEventListener("click",e=>{const t=e.target;
 main.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.classList.contains("row")){sel=+e.target.dataset.id;render()}});
 let tq;main.addEventListener("input",e=>{const t=e.target;
   if(t.id==="q"||t.id==="wq"){q=t.value;clearTimeout(tq);tq=setTimeout(render,120)}
+  if(t.dataset.rszk){const id=t.dataset.rszk,w=norm(t.value).trim().split(/\s+/).filter(Boolean);clearTimeout(tq);tq=setTimeout(()=>{const A=w.length?S.filter(x=>w.every(y=>x._q.includes(y))).slice(0,6):[];
+    const box=document.querySelector(`[data-rszkres="${id}"]`);if(box)box.innerHTML=A.map(x=>`<button class="sec" data-rszkset="${id}:${x.id}" style="min-height:34px;margin:3px 0;width:100%;text-align:left">${esc(x.nazwa)} · ${esc(x.miasto||"")}</button>`).join("")},150)}
   if(t.id==="ofq"){const v=norm(t.value).trim();clearTimeout(tq);tq=setTimeout(()=>{const w=v.split(/\s+/).filter(Boolean);const A=w.length?S.filter(s=>w.every(x=>s._q.includes(x))).slice(0,8):[];
     $("#ofres").innerHTML=A.map(s=>`<div class="row" style="cursor:pointer" data-of="${s.id}"><div><div class="n">${esc(s.nazwa)}</div><div class="m">${esc(s.miasto||"")} · ${esc(s.email||"")}</div></div><div class="r">${s.kpo?"KPO "+s.kpo:""}</div></div>`).join("")},120)}
 });
@@ -503,8 +675,22 @@ main.addEventListener("change",e=>{const t=e.target;
   else if(t.dataset.ue){const[i,k]=t.dataset.ue.split(":");USERS[i][k]=k==="limit"?+t.value:t.value;L.users=USERS;save();if(SB)SB.from("profile").update(k==="limit"?{limit_rabatu:+t.value}:{rola:t.value}).eq("id",USERS[i].id).then(r=>{if(r.error){dbErr(r);location.reload()}});render()}
   else if(t.dataset.we){const[i,k]=t.dataset.we.split(":");WYNIKI[i][k]=k==="4"?(t.checked?1:0):k==="2"?(t.value===""?null:+t.value):(t.value||null);L.wyniki=WYNIKI;save();if(SB&&WYNIKI[i][5]){const c={0:"nazwa",1:"kolor",2:"dni_do_kontaktu",3:"nowy_status",4:"blokada"}[k];SB.from("wyniki_rozmow").update({[c]:k==="4"?!!WYNIKI[i][4]:WYNIKI[i][k]}).eq("id",WYNIKI[i][5]).then(dbErr)}}
   else if(t.id==="lim"){L.limit=Math.max(1,+t.value||40);save();render()}
+  else if(t.dataset.zps){const z=PZAM.find(x=>x.id===+t.dataset.zps);z.status=t.value;SB.from("zamowienia_partnera").update({status:t.value}).eq("id",z.id).then(r=>{dbErr(r);if(!r.error)toast(z.nr+": "+t.value)})}
+  else if(t.dataset.pe2){const[id,f]=t.dataset.pe2.split(":");const v=f==="aktywny"?t.checked:(t.value.trim()||null);const x=PARTNERZY.find(y=>y.id===+id);x[f]=v;
+    SB.from("partnerzy").update({[f]:v}).eq("id",+id).then(r=>{dbErr(r);if(!r.error)toast("Zapisano dane partnera")})}
+  else if(t.dataset.pc){const[id,f]=t.dataset.pc.split(":");const v=f==="aktywny"?t.checked:+t.value;const c=PCEN.find(y=>y.id===+id);c[f]=v;
+    SB.from("cennik_partnerski").update({[f]:v}).eq("id",+id).then(r=>{dbErr(r);if(!r.error)toast("Cennik partnerski zapisany")})}
 });
-$("#modal").addEventListener("click",e=>{const m=e.target.closest("[data-m]")?.dataset.m;if(e.target.id==="modal"||m==="close"){$("#modal").classList.remove("on");return}
+$("#modal").addEventListener("change",e=>{const t=e.target;
+  if($("#rf_nazwa")&&t.matches("[data-rfm],[data-rfw],[data-rfq]")){rfRead();formRej()}
+  else if($("#zf_rej")&&t.matches("#zf_rej,[data-zfk],[data-zfq],input[name=zf_tr]")){const r0=ZF.rej;zfRead();if(ZF.rej!==r0)ZF.odb=undefined;formZam()}});
+$("#modal").addEventListener("click",e=>{const m=e.target.closest("[data-m]")?.dataset.m;
+  const rfd=e.target.closest("[data-rfd]");if(rfd){rfRead();RF.poz.splice(+rfd.dataset.rfd,1);if(!RF.poz.length)RF.poz=[{model:"KRAFT20",wariant:"Smart",ilosc:1}];formRej();return}
+  const zfd=e.target.closest("[data-zfd]");if(zfd){zfRead();ZF.poz.splice(+zfd.dataset.zfd,1);if(!ZF.poz.length)ZF.poz=[{k:PCEN[0].id,kolor:"standard",ilosc:1}];formZam();return}
+  if(m==="rfadd"){rfRead();RF.poz.push({model:"KRAFT20",wariant:"Smart",ilosc:1});formRej();return}
+  if(m==="rfsend"){rfSend();return}
+  if(m==="zfadd"){zfRead();ZF.poz.push({k:ZF.poz[0]?.k||PCEN[0].id,kolor:"standard",ilosc:1});formZam();return}
+  if(m==="zfsend"){zfSend();return}if(e.target.id==="modal"||m==="close"){$("#modal").classList.remove("on");return}
   const s=BY[sel]||BY[OF.id];
   if(m==="copy"){navigator.clipboard.writeText($("#modal")._of.txt).then(()=>toast("Skopiowano – wklej w Outlooku lub Thunderbirdzie"),()=>toast("Przeglądarka zablokowała schowek"))}
   if(m==="save"){const{nr,net}=$("#modal")._of;const sc=BY[OF.id];L.oferty.push({nr,id:sc.id,u:U,net,d:TODAY});zapiszOferte(nr,sc,net,"Wysłana",OF.lines);addHist(sc.id,{d:TODAY,kanal:"Oferta",kier:"wychodzący",kto:U,t:`Oferta ${nr} na ${zl(net)} netto`});
