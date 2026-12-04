@@ -391,7 +391,7 @@ function vAdmin(){
     <p class="foot" style="padding:0 16px 12px">Dokładniejszy przydział (powiat, typ szkoły, KPO): zakładka Szkoły → filtry → „Przydziel wyniki do…”. Każda zmiana opiekuna zapisuje się w historii (do prowizji).</p></div>`}
   if(adminTab==="ludzie"){if(SB&&!KONTA)loadKonta();const K=KONTA||[],kid=id=>K.find(k=>k.id===id),pend=K.filter(k=>!k.id);
     const stan=k=>!k?"":k.ostatnie_logowanie?`<div class="mut">ostatnio ${fD(k.ostatnie_logowanie.slice(0,10))}</div>`:`<div class="mut" style="color:#b97700">jeszcze się nie logował(a)</div>`;
-    const akcje=k=>!k||k.ostatnie_logowanie?"":`<button class="sec" data-ul="${esc(k.email)}" style="min-height:34px">Wyślij link logowania</button> <button class="sec" data-ud="${esc(k.email)}" style="min-height:34px">Usuń</button>`;
+    const akcje=k=>!k||k.ostatnie_logowanie?"":`<button class="sec" data-ul="${esc(k.email)}" style="min-height:34px">Link logowania</button> <button class="sec" data-ud="${esc(k.email)}" style="min-height:34px">Usuń</button>`;
     body=`<div class="card"><div class="hd"><h2>Użytkownicy</h2></div><div class="scroll"><table class="stack"><thead><tr><th>Imię</th><th>E-mail</th><th>Rola</th><th class="num">Limit rabatu %</th><th class="num">Szkół</th><th></th></tr></thead><tbody>
     ${USERS.map((u,i)=>{const k=kid(u.id);return`<tr><td data-l="Imię">${esc(u.imie)}${u.imie===U?' <span class="mut">(Ty)</span>':''}</td><td data-l="E-mail">${esc(k?.email||"")}${stan(k)}</td>
     <td data-l="Rola"><select data-ue="${i}:rola" aria-label="Rola" ${u.imie===U||u.rola==="partner"?'disabled title="'+(u.imie===U?"Nie możesz zmienić własnej roli":"Partner pozostaje partnerem – usuń i dodaj ponownie")+'"':''}>${["admin","handlowiec","partner"].filter(r=>r!=="partner"||u.rola==="partner").map(r=>`<option ${r===u.rola?"selected":""}>${r}</option>`).join("")}</select></td>
@@ -401,7 +401,7 @@ function vAdmin(){
     <div class="bar" style="padding-top:12px"><input id="nu" placeholder="Imię i nazwisko" aria-label="Imię i nazwisko">${SB?`<input id="nue" type="email" placeholder="e-mail" aria-label="E-mail">
     <select id="nur" aria-label="Rola"><option value="handlowiec">handlowiec</option><option value="partner">partner (firma zewnętrzna)</option><option value="admin">admin</option></select>`:""}<button class="prim" data-a="addu">+ Dodaj osobę</button></div>
     <div class="bar"><label class="line">Dzienny cel rozmów na osobę <input type="number" id="lim" value="${L.limit||40}" style="width:100px"></label></div>
-    <p class="foot" style="padding:0 16px 12px">${SB?"„Dodaj osobę” od razu zakłada konto. Potem „Wyślij link logowania” – osoba dostaje mail z linkiem, albo sama wchodzi na eble-crm.netlify.app i wpisuje swój adres. Partner widzi tylko swoje rejestracje, zamówienia i cennik partnerski; dane do faktur uzupełnisz w Partnerzy → Firmy. Obcy adres nie wejdzie.":"W wersji na serwerze każdy loguje się linkiem z maila, bez haseł."}</p></div>`}
+    <p class="foot" style="padding:0 16px 12px">${SB?"„Dodaj osobę” od razu zakłada konto. Potem „Link logowania” – CRM tworzy jednorazowy link, który wysyłasz z Outlooka; później osoba sama wchodzi na eble-crm.netlify.app i wpisuje swój adres. Partner widzi tylko swoje rejestracje, zamówienia i cennik partnerski; dane do faktur uzupełnisz w Partnerzy → Firmy. Obcy adres nie wejdzie.":"W wersji na serwerze każdy loguje się linkiem z maila, bez haseł."}</p></div>`}
   if(adminTab==="wyniki")body=`<div class="card"><div class="hd"><h2>Przyciski wyników rozmowy</h2><small>nazwa · kolor · za ile dni kolejny kontakt · nowy status</small></div><div class="scroll"><table class="stack"><thead><tr><th>Nazwa</th><th>Kolor</th><th class="num">Dni</th><th>Nowy status</th><th>Blokada RODO</th><th></th></tr></thead><tbody>
     ${WYNIKI.map((r,i)=>`<tr><td data-l="Nazwa"><input value="${esc(r[0])}" data-we="${i}:0" aria-label="Nazwa"></td><td data-l="Kolor"><input type="color" value="${esc(r[1])}" data-we="${i}:1" aria-label="Kolor" style="width:60px;padding:2px"></td>
     <td data-l="Dni"><input type="number" value="${r[2]??""}" data-we="${i}:2" aria-label="Dni" style="text-align:right;max-width:90px"></td>
@@ -640,9 +640,15 @@ main.addEventListener("click",e=>{const t=e.target;
   const ak=t.closest("[data-akc]");if(ak){const o=L.oferty.find(x=>x.nr===ak.dataset.akc);o.akc=false;save();if(SB)SB.from("oferty").update({status:"Wysłana"}).eq("id",o.dbid).then(dbErr);toast("Zaakceptowano "+o.nr);render();return}
   const wd=t.closest("[data-wd]");if(wd){const w_=WYNIKI[+wd.dataset.wd];if(SB&&w_[5])SB.from("wyniki_rozmow").update({aktywny:false}).eq("id",w_[5]).then(dbErr);WYNIKI.splice(+wd.dataset.wd,1);L.wyniki=WYNIKI;save();render();return}
   const of=t.closest("[data-of]");if(of){OF.id=+of.dataset.of;$("#ofres").innerHTML="";if(!OF.lines.length){const d=dobor(BY[OF.id].kpo);if(d)Object.entries(d.it).forEach(([k,q])=>ofDodaj(k,"Basic",q))}render();return}
-  const ul=t.closest("[data-ul]");if(ul&&SB){const em=ul.dataset.ul;ul.disabled=true;SB.auth.signInWithOtp({email:em,options:{shouldCreateUser:false,emailRedirectTo:location.origin+location.pathname}}).then(({error})=>{ul.disabled=false;
-    toast(error?(/rate|seconds|limit/i.test(error.message)?"Za dużo maili w krótkim czasie – spróbuj za kilka minut.":"Nie udało się wysłać: "+error.message):"Wysłano link logowania na "+em)});return}
-  const ua=t.closest("[data-ua]");if(ua&&SB){ua.disabled=true;SB.rpc("aktywuj_zaproszenie",{p_email:ua.dataset.ua}).then(async r=>{if(r.error){ua.disabled=false;return dbErr(r)}toast("Konto założone – teraz wyślij link logowania");await odswiezLudzi()});return}
+  const ul=t.closest("[data-ul]");if(ul&&SB){const em=ul.dataset.ul,k=(KONTA||[]).find(x=>x.email===em)||{};ul.disabled=true;
+    SB.functions.invoke("link-logowania",{body:{email:em,redirect:location.origin+location.pathname}}).then(async({data,error})=>{ul.disabled=false;
+      if(error){let m=error.message;try{m=(await error.context.json()).error||m}catch(_){}return toast("Nie udało się utworzyć linku: "+m)}
+      const link=data.link,temat="Dostęp do EBLE CRM",tresc=`Dzień dobry,\n\nzakładam Ci dostęp do EBLE CRM. Kliknij poniższy link, żeby się zalogować (link jednorazowy, ważny ok. 1 godzinę):\n\n${link}\n\nKolejne logowania: wejdź na ${location.origin} i wpisz swój adres ${em} – dostaniesz link mailem.\n\nPozdrawiam\n${U}`;
+      $("#sheet").className="sheet";$("#sheet").innerHTML=`<h2>Link logowania – ${esc(k.imie||em)}</h2><p class="mut">Jednorazowy, ważny ok. 1 godzinę. Wyślij go tej osobie – sam go nie klikaj, bo zalogujesz się jako ona.</p>
+      <textarea id="ltxt" style="min-height:190px;width:100%">${esc(tresc)}</textarea>
+      <div class="line" style="justify-content:flex-end;margin-top:8px"><button class="sec" data-m="close">Zamknij</button><button class="sec" id="lcopy">Kopiuj treść</button><a class="btn prim" id="lmail" href="mailto:${encodeURIComponent(em)}?subject=${encodeURIComponent(temat)}&body=${encodeURIComponent(tresc)}" style="display:inline-flex;align-items:center;padding:0 16px;min-height:44px;border-radius:10px;text-decoration:none">Otwórz w Outlooku</a></div>`;
+      $("#modal").classList.add("on");$("#lcopy").onclick=()=>{navigator.clipboard.writeText($("#ltxt").value).then(()=>toast("Skopiowano – wklej do maila"),()=>{$("#ltxt").select();toast("Zaznaczono – Ctrl+C")})}});return}
+  const ua=t.closest("[data-ua]");if(ua&&SB){ua.disabled=true;SB.rpc("aktywuj_zaproszenie",{p_email:ua.dataset.ua}).then(async r=>{if(r.error){ua.disabled=false;return dbErr(r)}toast("Konto założone – teraz kliknij „Link logowania”");await odswiezLudzi()});return}
   const ud=t.closest("[data-ud]");if(ud&&SB){if(!confirm("Usunąć "+ud.dataset.ud+" z CRM?"))return;SB.rpc("usun_osobe",{p_email:ud.dataset.ud}).then(async r=>{if(r.error)return dbErr(r);toast("Usunięto");await odswiezLudzi()});return}
   const pt=t.closest("[data-pt]");if(pt){partnerTab=pt.dataset.pt;render();return}
   const pf=t.closest("[data-pf]");if(pf){PFILTR=pf.dataset.pf;render();return}
@@ -665,13 +671,13 @@ main.addEventListener("click",e=>{const t=e.target;
   if(a==="addp"){const np={kod:"NOWY",nazwa:"Nowy produkt",wariant:"v"+Date.now()%10000,cena:null,aktywny:true};P.push(np);L.prod=P;save();if(SB)SB.from("produkty").insert({kod:np.kod,nazwa:np.nazwa,wariant:np.wariant,aktywny:true}).select().single().then(r=>{dbErr(r);if(r.data)np.id=r.data.id});render()}
   if(a==="addu"&&SB){const n=$("#nu").value.trim(),em=($("#nue")?.value||"").trim().toLowerCase(),rl=$("#nur")?.value||"handlowiec";if(!n||!em.includes("@"))return toast("Podaj imię i nazwisko oraz e-mail");
     t.disabled=true;SB.rpc("dodaj_osobe",{p_email:em,p_imie:n,p_rola:rl}).then(async r=>{t.disabled=false;if(r.error)return dbErr(r);
-      toast(`Dodano: ${n} (${rl}). Kliknij „Wyślij link logowania”, żeby dostał(a) maila.`);await odswiezLudzi()});return}
+      toast(`Dodano: ${n} (${rl}). Teraz kliknij „Link logowania” przy tej osobie.`);await odswiezLudzi()});return}
   if(a==="addu"){const n=$("#nu").value.trim();if(!n||USERS.some(u=>u.imie===n))return toast("Podaj nowe imię");USERS.push({imie:n,rola:"handlowiec",limit:15});UCOL[n]=UCOL[n]||"#1f8a4c";L.users=USERS;save();render()}
   if(a==="addw"){const nw=["Nowy wynik","#2f6fd1",3,null,0];if(SB)SB.from("wyniki_rozmow").insert({nazwa:nw[0],kolor:nw[1],dni_do_kontaktu:3,kolejnosc:WYNIKI.length+1}).select().single().then(r=>{dbErr(r);if(r.data)nw[5]=r.data.id});WYNIKI.push(nw);L.wyniki=WYNIKI;save();render()}
   if(a==="eksport"){eksport().catch(e=>{console.error(e);toast("Eksport nie udał się: "+e.message)});return}
   if(a==="reset"){try{localStorage.removeItem(KEY)}catch(e){}location.reload()}
 });
-main.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.classList.contains("row")){sel=+e.target.dataset.id;render()}});
+main.addEventListener("keydown",e=>{if(e.key==="Enter"&&["nu","nue"].includes(e.target.id)){e.preventDefault();document.querySelector('[data-a="addu"]')?.click();return}if(e.key==="Enter"&&e.target.classList.contains("row")){sel=+e.target.dataset.id;render()}});
 let tq;main.addEventListener("input",e=>{const t=e.target;
   if(t.id==="q"||t.id==="wq"){q=t.value;clearTimeout(tq);tq=setTimeout(render,120)}
   if(t.dataset.rszk){const id=t.dataset.rszk,w=norm(t.value).trim().split(/\s+/).filter(Boolean);clearTimeout(tq);tq=setTimeout(()=>{const A=w.length?S.filter(x=>w.every(y=>x._q.includes(y))).slice(0,6):[];
