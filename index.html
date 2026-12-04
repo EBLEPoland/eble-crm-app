@@ -389,14 +389,19 @@ function vAdmin(){
     ${W_.map(w=>`<tr><td data-l="Województwo">${esc(w)}</td>${STAFF().map(u=>`<td class="num" data-l="${esc(u.imie)}">${S.filter(s=>s.woj===w&&s.opiekun===u.imie).length.toLocaleString("pl-PL")}</td>`).join("")}
     <td data-l="Przypisz">${STAFF().map(u=>`<button class="sec" style="min-height:34px;margin:2px" data-pw="${esc(w)}|${esc(u.imie)}">${esc(u.imie)}</button>`).join("")}</td></tr>`).join("")}</tbody></table></div>
     <p class="foot" style="padding:0 16px 12px">Dokładniejszy przydział (powiat, typ szkoły, KPO): zakładka Szkoły → filtry → „Przydziel wyniki do…”. Każda zmiana opiekuna zapisuje się w historii (do prowizji).</p></div>`}
-  if(adminTab==="ludzie")body=`<div class="card"><div class="hd"><h2>Użytkownicy</h2></div><div class="scroll"><table class="stack"><thead><tr><th>Imię</th><th>Rola</th><th class="num">Limit rabatu %</th><th class="num">Szkół</th></tr></thead><tbody>
-    ${USERS.map((u,i)=>`<tr><td data-l="Imię">${esc(u.imie)}${u.imie===U?' <span class="mut">(Ty)</span>':''}</td><td data-l="Rola"><select data-ue="${i}:rola" aria-label="Rola" ${u.imie===U?'disabled title="Nie możesz zmienić własnej roli"':''}>${["admin","handlowiec","partner"].map(r=>`<option ${r===u.rola?"selected":""}>${r}</option>`).join("")}</select>${u.rola==="partner"&&u.partner_id?`<div class="mut">${esc(pNazwa(u.partner_id))}</div>`:""}</td>
-    <td data-l="Limit"><input type="number" value="${u.limit}" data-ue="${i}:limit" aria-label="Limit rabatu" style="text-align:right;max-width:110px"></td><td class="num" data-l="Szkół">${S.filter(s=>s.opiekun===u.imie).length.toLocaleString("pl-PL")}</td></tr>`).join("")}</tbody></table></div>
-    <div class="bar" style="padding-top:12px"><input id="nu" placeholder="Imię i nazwisko" aria-label="Imię">${SB?`<input id="nue" type="email" placeholder="e-mail" aria-label="E-mail">
-    <select id="nur" aria-label="Rola"><option value="handlowiec">handlowiec</option><option value="partner">partner</option></select>
-    <select id="nup" aria-label="Firma partnera"><option value="">(dla partnera) wybierz firmę</option>${PARTNERZY.map(x=>`<option value="${x.id}">${esc(x.nazwa)}</option>`).join("")}</select>`:""}<button class="prim" data-a="addu">+ Dodaj osobę</button></div>
+  if(adminTab==="ludzie"){if(SB&&!KONTA)loadKonta();const K=KONTA||[],kid=id=>K.find(k=>k.id===id),pend=K.filter(k=>!k.id);
+    const stan=k=>!k?"":k.ostatnie_logowanie?`<div class="mut">ostatnio ${fD(k.ostatnie_logowanie.slice(0,10))}</div>`:`<div class="mut" style="color:#b97700">jeszcze się nie logował(a)</div>`;
+    const akcje=k=>!k||k.ostatnie_logowanie?"":`<button class="sec" data-ul="${esc(k.email)}" style="min-height:34px">Wyślij link logowania</button> <button class="sec" data-ud="${esc(k.email)}" style="min-height:34px">Usuń</button>`;
+    body=`<div class="card"><div class="hd"><h2>Użytkownicy</h2></div><div class="scroll"><table class="stack"><thead><tr><th>Imię</th><th>E-mail</th><th>Rola</th><th class="num">Limit rabatu %</th><th class="num">Szkół</th><th></th></tr></thead><tbody>
+    ${USERS.map((u,i)=>{const k=kid(u.id);return`<tr><td data-l="Imię">${esc(u.imie)}${u.imie===U?' <span class="mut">(Ty)</span>':''}</td><td data-l="E-mail">${esc(k?.email||"")}${stan(k)}</td>
+    <td data-l="Rola"><select data-ue="${i}:rola" aria-label="Rola" ${u.imie===U||u.rola==="partner"?'disabled title="'+(u.imie===U?"Nie możesz zmienić własnej roli":"Partner pozostaje partnerem – usuń i dodaj ponownie")+'"':''}>${["admin","handlowiec","partner"].filter(r=>r!=="partner"||u.rola==="partner").map(r=>`<option ${r===u.rola?"selected":""}>${r}</option>`).join("")}</select></td>
+    <td data-l="Limit">${u.rola==="partner"?'<span class="mut">cennik partnerski</span>':`<input type="number" value="${u.limit}" data-ue="${i}:limit" aria-label="Limit rabatu" style="text-align:right;max-width:110px">`}</td><td class="num" data-l="Szkół">${u.rola==="partner"?"–":S.filter(s=>s.opiekun===u.imie).length.toLocaleString("pl-PL")}</td><td>${akcje(k)}</td></tr>`}).join("")}
+    ${pend.map(k=>`<tr><td data-l="Imię">${esc(k.imie)}</td><td data-l="E-mail">${esc(k.email)}<div class="mut" style="color:#b97700">na liście dostępu, konto niezałożone</div></td><td data-l="Rola">${esc(k.rola)}</td><td></td><td></td>
+      <td><button class="prim" data-ua="${esc(k.email)}" style="min-height:34px">Załóż konto</button> <button class="sec" data-ud="${esc(k.email)}" style="min-height:34px">Usuń</button></td></tr>`).join("")}</tbody></table></div>
+    <div class="bar" style="padding-top:12px"><input id="nu" placeholder="Imię i nazwisko" aria-label="Imię i nazwisko">${SB?`<input id="nue" type="email" placeholder="e-mail" aria-label="E-mail">
+    <select id="nur" aria-label="Rola"><option value="handlowiec">handlowiec</option><option value="partner">partner (firma zewnętrzna)</option><option value="admin">admin</option></select>`:""}<button class="prim" data-a="addu">+ Dodaj osobę</button></div>
     <div class="bar"><label class="line">Dzienny cel rozmów na osobę <input type="number" id="lim" value="${L.limit||40}" style="width:100px"></label></div>
-    <p class="foot" style="padding:0 16px 12px">${SB?"Po dodaniu osoby trzeba jeszcze wysłać jej zaproszenie: Supabase → Authentication → Users → Add user → Send invitation (albo poproś Claude). Rejestracja dla obcych jest wyłączona.":"W wersji na serwerze każdy loguje się linkiem z maila, bez haseł."}</p></div>`;
+    <p class="foot" style="padding:0 16px 12px">${SB?"„Dodaj osobę” od razu zakłada konto. Potem „Wyślij link logowania” – osoba dostaje mail z linkiem, albo sama wchodzi na eble-crm.netlify.app i wpisuje swój adres. Partner widzi tylko swoje rejestracje, zamówienia i cennik partnerski; dane do faktur uzupełnisz w Partnerzy → Firmy. Obcy adres nie wejdzie.":"W wersji na serwerze każdy loguje się linkiem z maila, bez haseł."}</p></div>`}
   if(adminTab==="wyniki")body=`<div class="card"><div class="hd"><h2>Przyciski wyników rozmowy</h2><small>nazwa · kolor · za ile dni kolejny kontakt · nowy status</small></div><div class="scroll"><table class="stack"><thead><tr><th>Nazwa</th><th>Kolor</th><th class="num">Dni</th><th>Nowy status</th><th>Blokada RODO</th><th></th></tr></thead><tbody>
     ${WYNIKI.map((r,i)=>`<tr><td data-l="Nazwa"><input value="${esc(r[0])}" data-we="${i}:0" aria-label="Nazwa"></td><td data-l="Kolor"><input type="color" value="${esc(r[1])}" data-we="${i}:1" aria-label="Kolor" style="width:60px;padding:2px"></td>
     <td data-l="Dni"><input type="number" value="${r[2]??""}" data-we="${i}:2" aria-label="Dni" style="text-align:right;max-width:90px"></td>
@@ -420,7 +425,7 @@ function vAdmin(){
 
 
 // ====================================================== moduł Partner
-let PREJ=[],PZAM=[],PCEN=[],PARTNERZY=[],AKTYWNE={},partnerTab="rej",PFILTR="Zgłoszony",RF=null,ZF=null;
+let KONTA=null,PREJ=[],PZAM=[],PCEN=[],PARTNERZY=[],AKTYWNE={},partnerTab="rej",PFILTR="Zgłoszony",RF=null,ZF=null;
 const isPartner=()=>!!ME&&ME.rola==="partner";
 const STAFF=()=>USERS.filter(u=>u.rola!=="partner");
 const RCOL={"Zgłoszony":"#b97700","Potwierdzony":"#1f8a4c","Przedłużony":"#2f6fd1","Odrzucony":"#ED5E55","Zamówiony":"#7a4bc4","Przegrany":"#a0522d","Wygasły":"#555"};
@@ -444,6 +449,9 @@ async function loadPartnerData(){
   PREJ=rj.map(r=>({...r,poz:rp.filter(x=>x.rejestracja_id===r.id)}));
   PZAM=zp.map(z=>({...z,wartosc_netto:+z.wartosc_netto,transport_netto:+z.transport_netto,poz:zpp.filter(x=>x.zamowienie_id===z.id)}));
   PCEN=cn.map(c=>({...c,cena_do5:+c.cena_do5,cena_od6:+c.cena_od6}));PARTNERZY=pt}
+async function loadKonta(){const r=await SB.rpc("konta");if(r.error)return dbErr(r);KONTA=r.data||[];if(V==="admin")render()}
+async function odswiezLudzi(){const pr=await SB.from("profile").select("*");if(!pr.error)USERS=pr.data.map(x=>({id:x.id,imie:x.imie,rola:x.rola,limit:+x.limit_rabatu,partner_id:x.partner_id}));
+  try{await loadPartnerData()}catch(e){}KONTA=null;await loadKonta();render()}
 async function loadAktywne(){const r=await SB.rpc("rejestracje_aktywne");AKTYWNE={};(r.data||[]).forEach(a=>AKTYWNE[a.szkola_id]=a)}
 async function odswiezPartner(){try{await loadPartnerData();if(!isPartner())await loadAktywne()}catch(e){dbErr({error:e})}render()}
 async function startPartner(){main.innerHTML=`<div class="load"><h2>Ładuję…</h2></div>`;
@@ -506,7 +514,7 @@ function vPartnerzy(){if(!SB)return`<div class="card"><div class="empty">Moduł 
   if(partnerTab==="firmy")body=`<div class="card"><div class="hd"><h2>Partnerzy</h2><small>dane do faktury i kontaktu</small></div><div class="scroll"><table class="stack"><thead><tr><th>Firma</th><th>NIP</th><th>Adres</th><th>Osoba</th><th>E-mail</th><th>E-mail do faktur</th><th>Telefon</th><th>Aktywny</th></tr></thead><tbody>
     ${PARTNERZY.map(x=>`<tr>${["nazwa","nip","adres","osoba","email","email_faktury","telefon"].map(f=>`<td data-l="${f}"><input value="${esc(x[f]||"")}" data-pe2="${x.id}:${f}" aria-label="${f}"></td>`).join("")}
     <td data-l="Aktywny"><input type="checkbox" ${x.aktywny?"checked":""} data-pe2="${x.id}:aktywny" aria-label="Aktywny" style="min-height:24px;width:24px"></td></tr>`).join("")}</tbody></table></div>
-    <div class="bar" style="padding-top:12px"><button class="prim" data-a="addpartner">+ Nowy partner</button><span class="mut" style="align-self:center">Konto logowania dla partnera: Admin → Użytkownicy → rola „partner”.</span></div></div>`;
+    <div class="bar" style="padding-top:12px"><span class="mut" style="align-self:center">Partner powstaje automatycznie przy dodaniu osoby z rolą „partner” (Admin → Użytkownicy). Tu uzupełniasz dane do faktur.</span></div></div>`;
   if(partnerTab==="cennik")body=`<div class="card"><div class="hd"><h2>Cennik partnerski</h2><small>widzi tylko admin i partner</small></div><div class="scroll"><table class="stack"><thead><tr><th>Model</th><th>Wariant</th><th class="num">do 5 szt.</th><th class="num">od 6 szt.</th><th>Aktywny</th></tr></thead><tbody>
     ${PCEN.map(c=>`<tr><td data-l="Model">${esc(c.model)}</td><td data-l="Wariant">${esc(c.wariant)}</td>${["cena_do5","cena_od6"].map(f=>`<td data-l="${f}"><input type="number" step="0.01" value="${c[f]}" data-pc="${c.id}:${f}" aria-label="${f}" style="text-align:right;max-width:130px"></td>`).join("")}
     <td data-l="Aktywny"><input type="checkbox" ${c.aktywny!==false?"checked":""} data-pc="${c.id}:aktywny" aria-label="Aktywny" style="min-height:24px;width:24px"></td></tr>`).join("")}</tbody></table></div></div>`;
@@ -632,6 +640,10 @@ main.addEventListener("click",e=>{const t=e.target;
   const ak=t.closest("[data-akc]");if(ak){const o=L.oferty.find(x=>x.nr===ak.dataset.akc);o.akc=false;save();if(SB)SB.from("oferty").update({status:"Wysłana"}).eq("id",o.dbid).then(dbErr);toast("Zaakceptowano "+o.nr);render();return}
   const wd=t.closest("[data-wd]");if(wd){const w_=WYNIKI[+wd.dataset.wd];if(SB&&w_[5])SB.from("wyniki_rozmow").update({aktywny:false}).eq("id",w_[5]).then(dbErr);WYNIKI.splice(+wd.dataset.wd,1);L.wyniki=WYNIKI;save();render();return}
   const of=t.closest("[data-of]");if(of){OF.id=+of.dataset.of;$("#ofres").innerHTML="";if(!OF.lines.length){const d=dobor(BY[OF.id].kpo);if(d)Object.entries(d.it).forEach(([k,q])=>ofDodaj(k,"Basic",q))}render();return}
+  const ul=t.closest("[data-ul]");if(ul&&SB){const em=ul.dataset.ul;ul.disabled=true;SB.auth.signInWithOtp({email:em,options:{shouldCreateUser:false,emailRedirectTo:location.origin+location.pathname}}).then(({error})=>{ul.disabled=false;
+    toast(error?(/rate|seconds|limit/i.test(error.message)?"Za dużo maili w krótkim czasie – spróbuj za kilka minut.":"Nie udało się wysłać: "+error.message):"Wysłano link logowania na "+em)});return}
+  const ua=t.closest("[data-ua]");if(ua&&SB){ua.disabled=true;SB.rpc("aktywuj_zaproszenie",{p_email:ua.dataset.ua}).then(async r=>{if(r.error){ua.disabled=false;return dbErr(r)}toast("Konto założone – teraz wyślij link logowania");await odswiezLudzi()});return}
+  const ud=t.closest("[data-ud]");if(ud&&SB){if(!confirm("Usunąć "+ud.dataset.ud+" z CRM?"))return;SB.rpc("usun_osobe",{p_email:ud.dataset.ud}).then(async r=>{if(r.error)return dbErr(r);toast("Usunięto");await odswiezLudzi()});return}
   const pt=t.closest("[data-pt]");if(pt){partnerTab=pt.dataset.pt;render();return}
   const pf=t.closest("[data-pf]");if(pf){PFILTR=pf.dataset.pf;render();return}
   const rd=t.closest("[data-rd]");if(rd){const[id,ak]=rd.dataset.rd.split(":");const pw=document.querySelector(`[data-rpow="${id}"]`)?.value;
@@ -651,7 +663,9 @@ main.addEventListener("click",e=>{const t=e.target;
   if(a==="addl"){const p=P.find(x=>x.cena!=null&&x.aktywny!==false);if(p)OF.lines.push({k:p.kod,w:p.wariant,c:p.cena,q:1});render()}
   if(a==="ofpdf")ofPDF();
   if(a==="addp"){const np={kod:"NOWY",nazwa:"Nowy produkt",wariant:"v"+Date.now()%10000,cena:null,aktywny:true};P.push(np);L.prod=P;save();if(SB)SB.from("produkty").insert({kod:np.kod,nazwa:np.nazwa,wariant:np.wariant,aktywny:true}).select().single().then(r=>{dbErr(r);if(r.data)np.id=r.data.id});render()}
-  if(a==="addu"&&SB){const n=$("#nu").value.trim(),em=($("#nue")?.value||"").trim().toLowerCase();if(!n||!em.includes("@"))return toast("Podaj imię i e-mail");(($("#nur")?.value==="partner"&&!$("#nup")?.value)?Promise.resolve({error:{message:"Wybierz firmę partnera"}}):SB.from("zaproszenia").insert({email:em,imie:n,rola:$("#nur")?.value||"handlowiec",limit_rabatu:$("#nur")?.value==="partner"?0:15,partner_id:$("#nup")?.value?+$("#nup").value:null})).then(r=>{dbErr(r);if(!r.error)toast(`Dodano ${n} do listy dostępu. Teraz wyślij zaproszenie na ${em} w Supabase (Authentication → Users).`)});return}
+  if(a==="addu"&&SB){const n=$("#nu").value.trim(),em=($("#nue")?.value||"").trim().toLowerCase(),rl=$("#nur")?.value||"handlowiec";if(!n||!em.includes("@"))return toast("Podaj imię i nazwisko oraz e-mail");
+    t.disabled=true;SB.rpc("dodaj_osobe",{p_email:em,p_imie:n,p_rola:rl}).then(async r=>{t.disabled=false;if(r.error)return dbErr(r);
+      toast(`Dodano: ${n} (${rl}). Kliknij „Wyślij link logowania”, żeby dostał(a) maila.`);await odswiezLudzi()});return}
   if(a==="addu"){const n=$("#nu").value.trim();if(!n||USERS.some(u=>u.imie===n))return toast("Podaj nowe imię");USERS.push({imie:n,rola:"handlowiec",limit:15});UCOL[n]=UCOL[n]||"#1f8a4c";L.users=USERS;save();render()}
   if(a==="addw"){const nw=["Nowy wynik","#2f6fd1",3,null,0];if(SB)SB.from("wyniki_rozmow").insert({nazwa:nw[0],kolor:nw[1],dni_do_kontaktu:3,kolejnosc:WYNIKI.length+1}).select().single().then(r=>{dbErr(r);if(r.data)nw[5]=r.data.id});WYNIKI.push(nw);L.wyniki=WYNIKI;save();render()}
   if(a==="eksport"){eksport().catch(e=>{console.error(e);toast("Eksport nie udał się: "+e.message)});return}
